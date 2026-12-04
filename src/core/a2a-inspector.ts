@@ -71,13 +71,39 @@ export function inspectAgentCardPayload(
   };
 }
 
-export async function fetchAndInspectA2APeer(originUrl: string): Promise<A2APeerReport> {
-  const normalized = originUrl.trim().replace(/\/$/, '');
-  const cardUrl = normalized.endsWith('.json')
+export function validatePeerUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new Error('Invalid URL format. Provide a full https:// origin.');
+  }
+
+  const isLocalDev =
+    parsed.protocol === 'http:' &&
+    (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1');
+
+  if (parsed.protocol !== 'https:' && !isLocalDev) {
+    throw new Error('Blocked unsafe protocol. Only https:// origins (or http://localhost in dev) are permitted.');
+  }
+
+  // Block cloud metadata & link-local SSRF targets
+  if (/^(169\.254\.|10\.|192\.168\.|0\.0\.0\.0)/.test(parsed.hostname)) {
+    throw new Error('Blocked private or link-local network host.');
+  }
+
+  const normalized = trimmed.replace(/\/$/, '');
+  return normalized.endsWith('.json')
     ? normalized
     : `${normalized}/.well-known/agent-card.json`;
+}
 
-  const response = await fetch(cardUrl);
+export async function fetchAndInspectA2APeer(originUrl: string): Promise<A2APeerReport> {
+  const cardUrl = validatePeerUrl(originUrl);
+  const response = await fetch(cardUrl, {
+    signal: AbortSignal.timeout(8000),
+  });
   if (!response.ok) {
     throw new Error(`HTTP ${response.status} while fetching ${cardUrl}`);
   }

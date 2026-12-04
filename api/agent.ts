@@ -61,10 +61,29 @@ export default async function handler(req: MinimalRequest, res: MinimalResponse)
     return;
   }
 
-  const body = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body ?? {}) as Record<
-    string,
-    unknown
-  >;
+  const MAX_BODY_BYTES = 100_000;
+  const MAX_EVENTS = 200;
+
+  let body: Record<string, unknown>;
+  try {
+    if (typeof req.body === 'string') {
+      if (req.body.length > MAX_BODY_BYTES) {
+        res.status(413).json({ error: 'Payload too large (max 100KB).' });
+        return;
+      }
+      body = JSON.parse(req.body) as Record<string, unknown>;
+    } else {
+      const serialized = JSON.stringify(req.body ?? {});
+      if (serialized.length > MAX_BODY_BYTES) {
+        res.status(413).json({ error: 'Payload too large (max 100KB).' });
+        return;
+      }
+      body = (req.body ?? {}) as Record<string, unknown>;
+    }
+  } catch {
+    res.status(400).json({ error: 'Malformed JSON body.' });
+    return;
+  }
 
   // Support both direct { trace } payloads and JSON-RPC 2.0 / MCP { params: { arguments: { trace } } }
   const rpcId = body.id ?? null;
@@ -77,6 +96,13 @@ export default async function handler(req: MinimalRequest, res: MinimalResponse)
   if (!rawTrace || !rawTrace.traceId || !Array.isArray(rawTrace.events)) {
     res.status(400).json({
       error: 'Invalid payload: expected a ReproTrace object with traceId and events[].',
+    });
+    return;
+  }
+
+  if (rawTrace.events.length > MAX_EVENTS) {
+    res.status(413).json({
+      error: `Too many trace events (max ${MAX_EVENTS}).`,
     });
     return;
   }

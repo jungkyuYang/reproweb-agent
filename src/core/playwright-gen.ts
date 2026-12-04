@@ -2,7 +2,11 @@ import { scanForUnmaskedSecrets } from './masking.ts';
 import type { CausalSummary } from './trace-schema.ts';
 
 function escapeSingleQuotes(value: string): string {
-  return value.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+  return value
+    .replace(/\\/g, '\\\\')
+    .replace(/'/g, "\\'")
+    .replace(/\r/g, '\\r')
+    .replace(/\n/g, '\\n');
 }
 
 export function generatePlaywrightSpec(
