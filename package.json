@@ -12,6 +12,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
+    "verify:live": "node scripts/sync-live-url.mjs",
+    "demo:guide": "node scripts/record-demo-flow.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
