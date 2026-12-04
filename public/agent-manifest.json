@@ -1,6 +1,6 @@
 {
   "awp_version": "0.2",
-  "domain": "reproweb.vercel.app",
+  "domain": "reproweb-agent.vercel.app",
   "intent": "Open Agentic Web diagnostic & deterministic Playwright reproduction node for browser failures with zero-leak local secret masking.",
   "networks": {
     "primary": "./reproweb.network.json"

@@ -1,7 +1,7 @@
 {
   "name": "ReproWeb Agent",
   "description": "Open Agentic Web diagnostic node that masks sensitive browser traces locally, extracts 2.5-second causal failure chains, and emits verified Playwright reproduction specs.",
-  "url": "https://reproweb.vercel.app",
+  "url": "https://reproweb-agent.vercel.app",
   "version": "0.1.0",
   "protocolVersion": "0.2",
   "capabilities": {
@@ -9,8 +9,14 @@
     "pushNotifications": false,
     "stateTransitionHistory": true
   },
-  "defaultInputModes": ["application/json", "text/plain"],
-  "defaultOutputModes": ["application/json", "text/typescript"],
+  "defaultInputModes": [
+    "application/json",
+    "text/plain"
+  ],
+  "defaultOutputModes": [
+    "application/json",
+    "text/typescript"
+  ],
   "securitySchemes": {
     "byok_header": {
       "type": "apiKey",
@@ -28,19 +34,31 @@
       "id": "mask-sensitive-trace",
       "name": "Zero-Leak Browser Trace Masking",
       "description": "Redacts API keys, JWTs, emails, and credit card patterns locally before any agent reasoning.",
-      "tags": ["privacy", "security", "masking"]
+      "tags": [
+        "privacy",
+        "security",
+        "masking"
+      ]
     },
     {
       "id": "diagnose-browser-failure",
       "name": "2.5s Causal Failure Chain Extraction",
       "description": "Correlates DOM click sequences, failed network calls, and runtime console errors into a deterministic root-cause chain.",
-      "tags": ["debugging", "browser", "causal-analysis"]
+      "tags": [
+        "debugging",
+        "browser",
+        "causal-analysis"
+      ]
     },
     {
       "id": "generate-playwright-repro",
       "name": "Deterministic Playwright Spec Synthesis",
       "description": "Generates runnable Playwright (.spec.ts) reproduction tests with explicit assertions and zero leaked secrets.",
-      "tags": ["playwright", "qa", "testing"]
+      "tags": [
+        "playwright",
+        "qa",
+        "testing"
+      ]
     }
   ]
 }
