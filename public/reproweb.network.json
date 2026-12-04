@@ -1,0 +1,76 @@
+{
+  "llm_config": {
+    "provider": "mozilla-otari",
+    "model_name": "auto-byok-or-sandbox",
+    "temperature": 0.1
+  },
+  "metadata": {
+    "name": "reproweb-agent-network",
+    "description": "Multi-agent browser failure diagnosis and deterministic Playwright reproduction network built on the ReproSnap open-source engine.",
+    "tags": ["developer-tools", "browser-agent", "playwright", "privacy", "qa"]
+  },
+  "tools": [
+    {
+      "name": "repro_front_man",
+      "function": "Coordinates incoming browser failure traces from users or peer A2A agents across privacy masking, causal analysis, Playwright generation, and deterministic gatekeeping.",
+      "description": "Primary entry-point coordinator for the ReproWeb Agent network.",
+      "instructions": "Accept a ReproSnap JSON trace or sample fixture. Always invoke causal_privacy_analyzer first so zero secrets reach downstream models. Delegate test synthesis to playwright_spec_builder and require conformance_gatekeeper PASS before returning the final verified bundle.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "trace": {
+            "type": "object",
+            "description": "Raw or partially masked browser failure trace containing events, network failures, and console errors."
+          },
+          "mode": {
+            "type": "string",
+            "enum": ["byok", "sandbox_fallback"],
+            "description": "Execution mode for LLM routing."
+          }
+        },
+        "required": ["trace"]
+      }
+    },
+    {
+      "name": "causal_privacy_analyzer",
+      "function": "Redacts secrets and PII deterministically, then extracts the 2.5-second causal chain leading to the primary browser failure.",
+      "description": "Zero-leak local privacy masker and causal timeline extractor.",
+      "instructions": "Redact all JWTs, Bearer tokens, API keys, emails, and card numbers before emitting structured causal steps.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "trace": { "type": "object" },
+          "windowMs": { "type": "number", "default": 2500 }
+        },
+        "required": ["trace"]
+      }
+    },
+    {
+      "name": "playwright_spec_builder",
+      "function": "Synthesizes a deterministic Playwright (.spec.ts) reproduction test from the masked causal chain.",
+      "description": "Deterministic E2E reproduction spec generator.",
+      "instructions": "Generate clean TypeScript Playwright code with explicit locator interactions and failure assertions. Never include unmasked credentials.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "causalSummary": { "type": "object" }
+        },
+        "required": ["causalSummary"]
+      }
+    },
+    {
+      "name": "conformance_gatekeeper",
+      "function": "Validates that the generated Playwright spec has zero secret leaks, valid assertions, and matches Open Agentic Web audit requirements.",
+      "description": "Adversarial deterministic gatekeeper for output verification.",
+      "instructions": "Reject any spec containing unmasked secrets or missing expect() assertions. Emit a structured AuditRun verdict.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "specCode": { "type": "string" },
+          "maskedCount": { "type": "number" }
+        },
+        "required": ["specCode"]
+      }
+    }
+  ]
+}

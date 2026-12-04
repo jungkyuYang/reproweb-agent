@@ -1,0 +1,15 @@
+{
+  "awp_version": "0.2",
+  "domain": "reproweb.vercel.app",
+  "intent": "Open Agentic Web diagnostic & deterministic Playwright reproduction node for browser failures with zero-leak local secret masking.",
+  "networks": {
+    "primary": "./reproweb.network.json"
+  },
+  "capabilities": {
+    "streaming": true,
+    "mcp_endpoint": "./agent-mcp.json",
+    "agent_card": "./.well-known/agent-card.json",
+    "byok": true,
+    "deterministic_sandbox_fallback": true
+  }
+}

@@ -1,0 +1,116 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { extractCausalChain } from '../src/core/causal-chain.ts';
+import { maskSecrets, scanForUnmaskedSecrets } from '../src/core/masking.ts';
+import { generatePlaywrightSpec, validateGeneratedSpec } from '../src/core/playwright-gen.ts';
+import { validateOpenAgenticBundle } from '../src/core/spec-validator.ts';
+import type { ReproTrace } from '../src/core/trace-schema.ts';
+
+function readJson(relPath: string): Record<string, unknown> {
+  const full = resolve(process.cwd(), relPath);
+  return JSON.parse(readFileSync(full, 'utf8')) as Record<string, unknown>;
+}
+
+describe('ReproWeb Agent Core Building Blocks', () => {
+  it('masks JWT, API keys, sensitive headers, emails, and card numbers with zero leaks', () => {
+    const rawTrace: ReproTrace = {
+      traceId: 'trace-secret-001',
+      pageUrl: 'https://shop.example.com/checkout',
+      capturedAt: '2026-12-04T08:00:00Z',
+      events: [
+        {
+          id: 'e1',
+          timestampMs: 1000,
+          kind: 'input',
+          selector: '#email',
+          text: 'buyer@example.com',
+        },
+        {
+          id: 'e2',
+          timestampMs: 1200,
+          kind: 'network',
+          method: 'POST',
+          url: '/api/checkout',
+          status: 500,
+          headers: {
+            Authorization: 'Bearer sk-proj-1234567890abcdef123456',
+          },
+          payload:
+            'jwt=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U card=4111-1111-1111-1111',
+        },
+      ],
+    };
+
+    const { masked, totalRedactions } = maskSecrets(rawTrace);
+    const serialized = JSON.stringify(masked);
+
+    expect(totalRedactions).toBeGreaterThanOrEqual(4);
+    expect(serialized).not.toContain('buyer@example.com');
+    expect(serialized).not.toContain('sk-proj-1234567890abcdef123456');
+    expect(serialized).not.toContain('4111-1111-1111-1111');
+    expect(scanForUnmaskedSecrets(serialized)).toEqual([]);
+  });
+
+  it('extracts a 2.5-second causal window and detects duplicate POST requests', () => {
+    const trace: ReproTrace = {
+      traceId: 'trace-race-002',
+      pageUrl: 'https://shop.example.com/checkout',
+      capturedAt: '2026-12-04T08:05:00Z',
+      events: [
+        { id: 'old', timestampMs: 100, kind: 'click', selector: '#banner-close' },
+        { id: 'c1', timestampMs: 5000, kind: 'click', selector: '#pay-btn' },
+        { id: 'c2', timestampMs: 5080, kind: 'click', selector: '#pay-btn' },
+        { id: 'n1', timestampMs: 5100, kind: 'network', method: 'POST', url: '/api/pay', status: 200 },
+        { id: 'n2', timestampMs: 5150, kind: 'network', method: 'POST', url: '/api/pay', status: 409 },
+      ],
+    };
+
+    const summary = extractCausalChain(trace, 2500);
+    expect(summary.primaryFailure?.id).toBe('n2');
+    expect(summary.causalEvents.map((e) => e.id)).toEqual(['c1', 'c2', 'n1', 'n2']);
+    expect(summary.duplicateRequests).toEqual([{ method: 'POST', url: '/api/pay', count: 2 }]);
+  });
+
+  it('synthesizes a Playwright spec that passes deterministic gatekeeper validation', () => {
+    const trace: ReproTrace = {
+      traceId: 'trace-e2e-003',
+      pageUrl: 'https://shop.example.com/checkout',
+      capturedAt: '2026-12-04T08:10:00Z',
+      events: [
+        { id: 'e1', timestampMs: 2000, kind: 'click', selector: '#submit-order' },
+        { id: 'e2', timestampMs: 2200, kind: 'console_error', message: 'TypeError: Cannot read properties of null' },
+      ],
+    };
+
+    const { masked } = maskSecrets(trace);
+    const summary = extractCausalChain(masked);
+    const spec = generatePlaywrightSpec(summary);
+    const gate = validateGeneratedSpec(spec);
+
+    expect(gate.pass).toBe(true);
+    expect(gate.hasAssertions).toBe(true);
+    expect(gate.unmaskedSecretCount).toBe(0);
+    expect(spec).toContain("await page.locator('#submit-order').click();");
+  });
+
+  it('rejects a generated spec if it leaks an API key or lacks assertions', () => {
+    const leaky = "test('bad', async () => { const k = 'sk-proj-1234567890abcdef123456'; });";
+    const gate = validateGeneratedSpec(leaky);
+    expect(gate.pass).toBe(false);
+    expect(gate.hasAssertions).toBe(false);
+    expect(gate.unmaskedSecretCount).toBeGreaterThan(0);
+  });
+
+  it('passes Open Agentic Web Stage 1 conformance checks on public/ standard artifacts', () => {
+    const result = validateOpenAgenticBundle({
+      manifest: readJson('public/agent-manifest.json'),
+      agentCard: readJson('public/.well-known/agent-card.json'),
+      network: readJson('public/reproweb.network.json'),
+      mcp: readJson('public/agent-mcp.json'),
+    });
+
+    expect(result.pass).toBe(true);
+    expect(result.checks.every((c) => c.pass)).toBe(true);
+  });
+});
