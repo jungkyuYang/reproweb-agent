@@ -10,6 +10,7 @@
 * `/.well-known/agent-card.json` — A2A Agent Card (`skills`, `securitySchemes`: `byok_header` + `public_sandbox`)
 * `/reproweb.network.json` — 4-agent network (`repro_front_man`, `causal_privacy_analyzer`, `playwright_spec_builder`, `conformance_gatekeeper`)
 * `/agent-mcp.json` — MCP tool definition
+* `/api/agent` — CORS-enabled JSON-RPC 2.0 / MCP serverless endpoint (`vercel.json` configured)
 * **Live Self-Conformance Bar** — Fetches and validates all 4 artifacts in-browser on load.
 
 ## Architecture (Reusable Pure-TS Building Blocks)
