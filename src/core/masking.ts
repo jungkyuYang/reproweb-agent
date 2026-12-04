@@ -1,4 +1,4 @@
-import type { MaskingFinding, MaskingResult } from './trace-schema.ts';
+import type { MaskingFinding, MaskingResult } from './trace-schema';
 
 interface SecretRule {
   id: string;

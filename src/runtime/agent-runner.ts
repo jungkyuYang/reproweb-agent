@@ -1,13 +1,13 @@
-import { extractCausalChain } from '../core/causal-chain.ts';
-import { maskSecrets } from '../core/masking.ts';
-import { generatePlaywrightSpec, validateGeneratedSpec } from '../core/playwright-gen.ts';
-import type { AuditRun, CausalSummary, ReproTrace, TimelineStep } from '../core/trace-schema.ts';
+import { extractCausalChain } from '../core/causal-chain';
+import { maskSecrets } from '../core/masking';
+import { generatePlaywrightSpec, validateGeneratedSpec } from '../core/playwright-gen';
+import type { AuditRun, CausalSummary, ReproTrace, TimelineStep } from '../core/trace-schema';
 import {
   DEFAULT_BYOK_CONFIG,
   requestRemediationAdvice,
   type ByokConfig,
   type RemediationAdvice,
-} from './byok-router.ts';
+} from './byok-router';
 
 export interface AgentRunResult {
   auditRun: AuditRun;

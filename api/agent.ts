@@ -1,7 +1,7 @@
-import type { ReproTrace } from '../src/core/trace-schema.ts';
-import { SAMPLE_TRACE_FIXTURES } from '../src/fixtures/sample-traces.ts';
-import { runReproAgentNetwork } from '../src/runtime/agent-runner.ts';
-import type { LlmProviderId } from '../src/runtime/byok-router.ts';
+import type { ReproTrace } from '../src/core/trace-schema';
+import { SAMPLE_TRACE_FIXTURES } from '../src/fixtures/sample-traces';
+import { runReproAgentNetwork } from '../src/runtime/agent-runner';
+import type { LlmProviderId } from '../src/runtime/byok-router';
 
 export interface MinimalRequest {
   method?: string;

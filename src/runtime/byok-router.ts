@@ -1,4 +1,4 @@
-import type { CausalSummary } from '../core/trace-schema.ts';
+import type { CausalSummary } from '../core/trace-schema';
 
 export type LlmProviderId = 'sandbox_fallback' | 'mozilla_otari' | 'openai' | 'anthropic' | 'gemini';
 
