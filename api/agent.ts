@@ -103,11 +103,62 @@ function escapeSingle(s: string): string {
   return s.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r/g, '\\r').replace(/\n/g, '\\n');
 }
 
+function parseRawLogToTrace(rawLog: string, fallbackUrl = 'https://app.example.com/'): ReproTrace {
+  const text = rawLog.trim();
+  const now = Date.now();
+  const urlMatch = text.match(/https?:\/\/[^\s"'<>)\]]+/i);
+  const pageUrl = urlMatch ? urlMatch[0] : fallbackUrl;
+  const events: TraceEvent[] = [];
+  let seq = 1;
+  let ts = 1000;
+
+  const selectors = new Set<string>();
+  for (const m of text.matchAll(/\[data-testid=["']([A-Za-z0-9_-]+)["']\]/g)) {
+    selectors.add(`[data-testid="${m[1]}"]`);
+  }
+  for (const m of text.matchAll(/(?:^|[\s(])(#[A-Za-z][A-Za-z0-9_-]{1,40})\b/g)) {
+    if (m[1] && !/^#[0-9a-f]{3,8}$/i.test(m[1])) selectors.add(m[1]);
+  }
+  for (const sel of [...selectors].slice(0, 4)) {
+    events.push({ id: `log-ev-${seq++}`, timestampMs: (ts += 120), kind: 'click', selector: sel });
+  }
+  for (const m of text.matchAll(
+    /\b(GET|POST|PUT|PATCH|DELETE)\s+(\/[^\s"'<>)]+|https?:\/\/[^\s"'<>)]+)(?:[^\n]{0,40}?\b([45]\d{2}|200|201)\b)?/gi
+  )) {
+    events.push({
+      id: `log-ev-${seq++}`,
+      timestampMs: (ts += 90),
+      kind: 'network',
+      method: (m[1] ?? 'GET').toUpperCase(),
+      url: m[2] ?? '/api/unknown',
+      status: m[3] ? Number(m[3]) : 500,
+      message: m[0].slice(0, 240),
+    });
+  }
+  const errorLines = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) =>
+      /(?:TypeError|ReferenceError|RangeError|SyntaxError|Error:|Uncaught|Unhandled|Conflict|409|500|502|503|401|403|429)/i.test(
+        l
+      )
+    )
+    .slice(0, 5);
+  for (const line of errorLines) {
+    events.push({ id: `log-ev-${seq++}`, timestampMs: (ts += 80), kind: 'console_error', message: line.slice(0, 300) });
+  }
+  if (!events.length) {
+    events.push({ id: `log-ev-${seq++}`, timestampMs: (ts += 100), kind: 'console_error', message: text.slice(0, 300) || 'Reported runtime bug' });
+  }
+  return { traceId: `custom-bug-${now}`, pageUrl, capturedAt: new Date(now).toISOString(), events };
+}
+
 function synthesizeAndAudit(rawTrace: ReproTrace) {
   const counter = { count: 0 };
   const masked = maskValue(rawTrace, counter) as ReproTrace;
   const sorted = [...masked.events].sort((a, b) => a.timestampMs - b.timestampMs);
   const netCounts = new Map<string, { method: string; url: string; count: number }>();
+  const failedNet = sorted.filter((ev) => ev.kind === 'network' && typeof ev.status === 'number' && ev.status >= 400);
   for (const ev of sorted) {
     if (ev.kind === 'network' && ev.url) {
       const m = (ev.method ?? 'GET').toUpperCase();
@@ -117,7 +168,7 @@ function synthesizeAndAudit(rawTrace: ReproTrace) {
     }
   }
   const dup = [...netCounts.values()].find((r) => r.count > 1);
-  const adversarialRounds = dup ? 2 : 1;
+  const adversarialRounds = dup || failedNet.length > 0 ? 2 : 1;
 
   const lines = [
     "import { test, expect } from '@playwright/test';",
@@ -126,6 +177,12 @@ function synthesizeAndAudit(rawTrace: ReproTrace) {
     '  const consoleErrors: string[] = [];',
     "  page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });",
   ];
+  if (failedNet.length > 0) {
+    lines.push(
+      '  const failedResponses: string[] = [];',
+      "  page.on('response', (res) => { if (res.status() >= 400) failedResponses.push(`${res.status()} ${res.url()}`); });"
+    );
+  }
   if (dup) {
     lines.push(
       '  let observedCalls = 0;',
@@ -137,11 +194,14 @@ function synthesizeAndAudit(rawTrace: ReproTrace) {
   }
   lines.push(`  await page.goto('${escapeSingle(masked.pageUrl)}');`);
   for (const ev of sorted) {
-    if (ev.kind === 'click' && ev.selector) {
+    if (ev.kind === 'input' && ev.selector) {
+      lines.push(`  await page.locator('${escapeSingle(ev.selector)}').fill('${escapeSingle(ev.text ?? '')}');`);
+    } else if (ev.kind === 'click' && ev.selector) {
       lines.push(`  await page.locator('${escapeSingle(ev.selector)}').click();`);
     }
   }
   if (dup) lines.push('  expect(observedCalls).toBe(1);');
+  if (failedNet.length > 0) lines.push('  expect(failedResponses).toEqual([]);');
   lines.push('  expect(consoleErrors).toEqual([]);', '});');
 
   return {
@@ -213,7 +273,27 @@ export default async function handler(req: MinimalRequest, res: MinimalResponse)
   const rpcId = body.id ?? null;
   const params = (body.params ?? {}) as Record<string, unknown>;
   const rpcArgs = (params.arguments ?? params) as Record<string, unknown>;
-  const rawTrace = (body.trace ?? rpcArgs.trace ?? DEFAULT_TRACE) as ReproTrace | undefined;
+  const rawLogText =
+    typeof body.errorLog === 'string'
+      ? body.errorLog
+      : typeof rpcArgs.errorLog === 'string'
+        ? rpcArgs.errorLog
+        : typeof rpcArgs.bug === 'string'
+          ? rpcArgs.bug
+          : typeof rpcArgs.log === 'string'
+            ? rpcArgs.log
+            : null;
+  const customUrl =
+    typeof body.url === 'string'
+      ? body.url
+      : typeof rpcArgs.url === 'string'
+        ? rpcArgs.url
+        : undefined;
+  const rawTrace = (
+    body.trace ??
+    rpcArgs.trace ??
+    (rawLogText ? parseRawLogToTrace(rawLogText, customUrl) : DEFAULT_TRACE)
+  ) as ReproTrace | undefined;
 
   if (!rawTrace || !rawTrace.traceId || !Array.isArray(rawTrace.events)) {
     res.status(400).json({ error: 'Invalid payload: expected traceId and events[].' });

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { fetchAndInspectA2APeer, type A2APeerReport } from './core/a2a-inspector.ts';
+import { parseRawBugLogToTrace } from './core/log-parser.ts';
 import { validateOpenAgenticBundle, type SpecCheckResult } from './core/spec-validator.ts';
 import type { ReproTrace, TimelineStep } from './core/trace-schema.ts';
 import { SAMPLE_TRACE_FIXTURES } from './fixtures/sample-traces.ts';
@@ -35,7 +36,7 @@ export function App() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [peerUrl, setPeerUrl] = useState(() =>
-    typeof window !== 'undefined' ? window.location.origin : 'https://reproweb.vercel.app'
+    typeof window !== 'undefined' ? window.location.origin : 'https://reproweb-agent.vercel.app'
   );
   const [peerReport, setPeerReport] = useState<A2APeerReport | null>(null);
   const [peerError, setPeerError] = useState<string | null>(null);
@@ -43,6 +44,7 @@ export function App() {
   const [specTab, setSpecTab] = useState<'final' | 'draft'>('final');
   const [liveClicks, setLiveClicks] = useState<number[]>([]);
   const [liveStatus, setLiveStatus] = useState<string>('Click "Pay $49" twice quickly to trigger a live 409 race bug.');
+  const [rawBugLog, setRawBugLog] = useState<string>('');
 
   useEffect(() => {
     let active = true;
@@ -121,6 +123,17 @@ export function App() {
     }
   };
 
+  const handleParseAndRunRawLog = async () => {
+    if (!rawBugLog.trim()) {
+      setErrorMsg('Paste a real error log, stack trace, or HTTP failure first.');
+      return;
+    }
+    const parsed = parseRawBugLogToTrace(rawBugLog);
+    setSelectedFixtureId('');
+    setTraceJson(JSON.stringify(parsed, null, 2));
+    await runTraceObject(parsed);
+  };
+
   const handleRun = async () => {
     try {
       const parsed = JSON.parse(traceJson) as ReproTrace;
@@ -143,7 +156,7 @@ export function App() {
     const first = recent[0] ?? now - 80;
     const liveTrace: ReproTrace = {
       traceId: `live-capture-${now}`,
-      pageUrl: typeof window !== 'undefined' ? `${window.location.origin}/live-checkout` : 'https://reproweb.vercel.app/live-checkout',
+      pageUrl: typeof window !== 'undefined' ? `${window.location.origin}/live-checkout` : 'https://reproweb-agent.vercel.app/live-checkout',
       capturedAt: new Date(now).toISOString(),
       events: [
         { id: 'live-1', timestampMs: first, kind: 'click', selector: '#live-pay-btn' },
@@ -273,6 +286,29 @@ export function App() {
                 Pay $49 (Double-Click)
               </button>
             </div>
+          </div>
+
+          <div className="live-sandbox-box">
+            <label className="field-label" htmlFor="raw-bug-log">
+              Or Paste Any Real Stack Trace / Network Error (Auto-Parsed + Zero-Leak Redacted)
+            </label>
+            <textarea
+              id="raw-bug-log"
+              className="code-input"
+              style={{ minHeight: '78px', marginBottom: '8px' }}
+              placeholder="e.g. https://shop.example.com/cart #submit-order POST /api/orders 500 TypeError: Cannot read properties of undefined (reading 'id') Bearer sk-proj-1234567890abcdef"
+              value={rawBugLog}
+              onChange={(e) => setRawBugLog(e.target.value)}
+              spellCheck={false}
+            />
+            <button
+              type="button"
+              className="ghost-btn"
+              disabled={running}
+              onClick={() => void handleParseAndRunRawLog()}
+            >
+              Parse &amp; Run Real Bug Log
+            </button>
           </div>
 
           <div className="fixture-list">
@@ -419,6 +455,21 @@ export function App() {
                 onClick={() => void handleCopySpec()}
               >
                 {copied ? 'Copied!' : 'Copy .spec.ts'}
+              </button>
+              <button
+                type="button"
+                className="ghost-btn"
+                disabled={!result?.auditRun.generatedSpec}
+                onClick={() =>
+                  result?.auditRun.generatedSpec &&
+                  handleDownload(
+                    `${result.auditRun.runId}.spec.ts`,
+                    specTab === 'final' ? result.auditRun.generatedSpec : result.draftSpec,
+                    'text/typescript'
+                  )
+                }
+              >
+                Download .spec.ts
               </button>
               <button
                 type="button"

@@ -1,0 +1,96 @@
+import type { ReproTrace } from './trace-schema.ts';
+
+type TraceEvent = ReproTrace['events'][number];
+
+/**
+ * Parses arbitrary raw error logs, stack traces, console outputs, or HTTP failure lines
+ * into a structured ReproTrace so judges/users can paste real bugs instead of only fixtures.
+ */
+export function parseRawBugLogToTrace(
+  rawLog: string,
+  fallbackUrl = 'https://app.example.com/'
+): ReproTrace {
+  const text = rawLog.trim();
+  const now = Date.now();
+  const urlMatch = text.match(/https?:\/\/[^\s"'<>)\]]+/i);
+  const pageUrl = urlMatch ? urlMatch[0] : fallbackUrl;
+
+  const events: TraceEvent[] = [];
+  let seq = 1;
+  let ts = 1000;
+
+  // 1. Extract DOM selectors if mentioned (#id, [data-testid="..."])
+  const selectorSet = new Set<string>();
+  const testIdMatches = text.matchAll(/\[data-testid=["']([A-Za-z0-9_-]+)["']\]/g);
+  for (const m of testIdMatches) {
+    selectorSet.add(`[data-testid="${m[1]}"]`);
+  }
+  const idMatches = text.matchAll(/(?:^|[\s(])(#[A-Za-z][A-Za-z0-9_-]{1,40})\b/g);
+  for (const m of idMatches) {
+    if (m[1] && !/^#[0-9a-f]{3,8}$/i.test(m[1])) selectorSet.add(m[1]);
+  }
+  for (const sel of [...selectorSet].slice(0, 4)) {
+    events.push({
+      id: `log-ev-${seq++}`,
+      timestampMs: (ts += 120),
+      kind: 'click',
+      selector: sel,
+    });
+  }
+
+  // 2. Extract HTTP network lines (e.g. "POST /api/orders 500", "GET /api/user -> 401")
+  const httpMatches = text.matchAll(
+    /\b(GET|POST|PUT|PATCH|DELETE)\s+(\/[^\s"'<>)]+|https?:\/\/[^\s"'<>)]+)(?:[^\n]{0,40}?\b([45]\d{2}|200|201)\b)?/gi
+  );
+  for (const m of httpMatches) {
+    const method = (m[1] ?? 'GET').toUpperCase();
+    const url = m[2] ?? '/api/unknown';
+    const status = m[3] ? Number(m[3]) : 500;
+    events.push({
+      id: `log-ev-${seq++}`,
+      timestampMs: (ts += 90),
+      kind: 'network',
+      method,
+      url,
+      status,
+      message: m[0].slice(0, 240),
+    });
+  }
+
+  // 3. Extract console/runtime error lines
+  const errorLines = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) =>
+      /(?:TypeError|ReferenceError|RangeError|SyntaxError|Error:|Uncaught|Unhandled|Conflict|409|500|502|503|401|403|429)/i.test(
+        l
+      )
+    )
+    .slice(0, 5);
+
+  for (const line of errorLines) {
+    events.push({
+      id: `log-ev-${seq++}`,
+      timestampMs: (ts += 80),
+      kind: 'console_error',
+      message: line.slice(0, 300),
+    });
+  }
+
+  // 4. Fallback if raw log is free-form prose
+  if (events.length === 0) {
+    events.push({
+      id: `log-ev-${seq++}`,
+      timestampMs: (ts += 100),
+      kind: 'console_error',
+      message: text.slice(0, 300) || 'Reported runtime bug',
+    });
+  }
+
+  return {
+    traceId: `custom-bug-${now}`,
+    pageUrl,
+    capturedAt: new Date(now).toISOString(),
+    events,
+  };
+}
