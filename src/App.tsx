@@ -7,6 +7,7 @@ import { SAMPLE_TRACE_FIXTURES } from './fixtures/sample-traces.ts';
 import { runReproAgentNetwork, type AgentRunResult } from './runtime/agent-runner.ts';
 import {
   DEFAULT_BYOK_CONFIG,
+  DEFAULT_MODELS,
   type ByokConfig,
   type LlmProviderId,
 } from './runtime/byok-router.ts';
@@ -348,7 +349,10 @@ export function App() {
               <select
                 aria-label="LLM Provider"
                 value={byok.provider}
-                onChange={(e) => updateByok({ provider: e.target.value as LlmProviderId })}
+                onChange={(e) => {
+                  const nextProvider = e.target.value as LlmProviderId;
+                  updateByok({ provider: nextProvider, model: DEFAULT_MODELS[nextProvider] });
+                }}
               >
                 <option value="sandbox_fallback">Deterministic Sandbox (No API Key Needed)</option>
                 <option value="mozilla_otari">Mozilla Otari Router (BYOK)</option>

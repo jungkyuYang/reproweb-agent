@@ -63,6 +63,39 @@ function buildDeterministicAdvice(
   };
 }
 
+export const DEFAULT_MODELS: Record<LlmProviderId, string> = {
+  sandbox_fallback: 'deterministic-sandbox-v1',
+  mozilla_otari: 'gpt-4o-mini',
+  openai: 'gpt-4o-mini',
+  anthropic: 'claude-3-5-haiku-latest',
+  gemini: 'gemini-2.0-flash',
+};
+
+function parseJsonAdvice(raw: string): { rootCause?: string; recommendedFix?: string } | null {
+  const cleaned = raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+  if (!cleaned) return null;
+  try {
+    return JSON.parse(cleaned) as { rootCause?: string; recommendedFix?: string };
+  } catch {
+    const start = cleaned.indexOf('{');
+    const end = cleaned.lastIndexOf('}');
+    if (start >= 0 && end > start) {
+      try {
+        return JSON.parse(cleaned.slice(start, end + 1)) as { rootCause?: string; recommendedFix?: string };
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+}
+
+function resolveModel(config: ByokConfig): string {
+  const m = config.model.trim();
+  if (!m || m === 'deterministic-sandbox-v1') return DEFAULT_MODELS[config.provider];
+  return m;
+}
+
 export async function requestRemediationAdvice(
   summary: CausalSummary,
   config: ByokConfig
@@ -79,9 +112,11 @@ export async function requestRemediationAdvice(
   // Only masked CausalSummary is ever sent to an external BYOK endpoint.
   const prompt = [
     'You are a concise frontend debugging specialist.',
-    'Return strict JSON: {"rootCause":"...","recommendedFix":"..."}',
+    'Return strict JSON only: {"rootCause":"...","recommendedFix":"..."}',
     `Masked causal summary: ${JSON.stringify(summary)}`,
   ].join('\n');
+
+  const model = resolveModel(config);
 
   try {
     if (config.provider === 'openai' || config.provider === 'mozilla_otari') {
@@ -97,8 +132,9 @@ export async function requestRemediationAdvice(
           Authorization: `Bearer ${config.apiKey.trim()}`,
         },
         body: JSON.stringify({
-          model: config.model || 'gpt-4o-mini',
+          model,
           temperature: 0.1,
+          response_format: { type: 'json_object' },
           messages: [{ role: 'user', content: prompt }],
         }),
       });
@@ -113,20 +149,48 @@ export async function requestRemediationAdvice(
       const data = (await res.json()) as {
         choices?: Array<{ message?: { content?: string } }>;
       };
-      const raw = data.choices?.[0]?.message?.content ?? '';
-      const parsed = JSON.parse(raw) as { rootCause?: string; recommendedFix?: string };
-      if (parsed.rootCause && parsed.recommendedFix) {
+      const parsed = parseJsonAdvice(data.choices?.[0]?.message?.content ?? '');
+      if (parsed?.rootCause && parsed?.recommendedFix) {
         return {
           providerUsed: config.provider,
-          modelUsed: config.model || 'gpt-4o-mini',
+          modelUsed: model,
           rootCause: parsed.rootCause,
           recommendedFix: parsed.recommendedFix,
         };
       }
     }
 
+    if (config.provider === 'anthropic') {
+      const res = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': config.apiKey.trim(),
+          'anthropic-version': '2023-06-01',
+          'anthropic-dangerous-direct-browser-access': 'true',
+        },
+        body: JSON.stringify({
+          model,
+          max_tokens: 300,
+          temperature: 0.1,
+          messages: [{ role: 'user', content: prompt }],
+        }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { content?: Array<{ text?: string }> };
+        const parsed = parseJsonAdvice(data.content?.[0]?.text ?? '');
+        if (parsed?.rootCause && parsed?.recommendedFix) {
+          return {
+            providerUsed: 'anthropic',
+            modelUsed: model,
+            rootCause: parsed.rootCause,
+            recommendedFix: parsed.recommendedFix,
+          };
+        }
+      }
+    }
+
     if (config.provider === 'gemini') {
-      const model = config.model || 'gemini-2.0-flash';
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(config.apiKey.trim())}`;
       const res = await fetch(endpoint, {
         method: 'POST',
@@ -140,9 +204,8 @@ export async function requestRemediationAdvice(
         const data = (await res.json()) as {
           candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
         };
-        const raw = data.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
-        const parsed = JSON.parse(raw) as { rootCause?: string; recommendedFix?: string };
-        if (parsed.rootCause && parsed.recommendedFix) {
+        const parsed = parseJsonAdvice(data.candidates?.[0]?.content?.parts?.[0]?.text ?? '');
+        if (parsed?.rootCause && parsed?.recommendedFix) {
           return {
             providerUsed: 'gemini',
             modelUsed: model,
