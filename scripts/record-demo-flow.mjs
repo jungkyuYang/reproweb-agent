@@ -37,7 +37,17 @@ await pause(2500);
 await page.getByRole('button', { name: 'Round 2 · Hardened PASS' }).click();
 await pause(2500);
 
-// 4. Scroll to A2A Peer Inspector and verify 100/100 compatibility
+// 4. Demonstrate pasting a real stack trace / HTTP 500 error log
+const rawLogBox = page.locator('#raw-bug-log');
+await rawLogBox.scrollIntoViewIfNeeded();
+await rawLogBox.fill(
+  'https://billing.acme.test/invoices #pay-now POST /api/charge 500 TypeError: Cannot read id Bearer sk-proj-99887766554433221100aabb'
+);
+await pause(1200);
+await page.getByRole('button', { name: /Parse & Run Real Bug Log/ }).click();
+await pause(2800);
+
+// 5. Scroll to A2A Peer Inspector and verify 100/100 compatibility
 const inspectBtn = page.getByRole('button', { name: 'Inspect A2A Card' });
 await inspectBtn.scrollIntoViewIfNeeded();
 await pause(1000);
