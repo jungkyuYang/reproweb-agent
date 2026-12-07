@@ -1,9 +1,65 @@
 {
+  "brand": "ReproWeb Agent",
   "awp_version": "0.2",
   "domain": "reproweb-agent.vercel.app",
   "intent": "Open Agentic Web diagnostic & deterministic Playwright reproduction node for browser failures with zero-leak local secret masking.",
-  "networks": {
-    "primary": "./reproweb.network.json"
+  "networks": [
+    {
+      "name": "reproweb",
+      "front_man": "repro_front_man",
+      "hocon": "./reproweb.network.json",
+      "description": "Diagnose browser race conditions, HTTP 4xx/5xx failures, and uncaught exceptions into gatekeeper-verified Playwright .spec.ts tests with zero-leak local secret masking.",
+      "tags": ["agentified-website", "qa-automation", "playwright", "privacy-first"],
+      "sample_queries": [
+        "Trigger a double-click checkout 409 race and compare Round 1 rejected draft vs Round 2 hardened spec.",
+        "Paste a real POST /api/orders 500 stack trace with a Bearer token and generate a redacted Playwright repro test.",
+        "Inspect a peer Open Agentic Website's /.well-known/agent-card.json for A2A interoperability."
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "open",
+    "deny_origins": [],
+    "note": "Public CORS-enabled A2A & MCP diagnostic node; visitor BYOK keys stay strictly in browser sessionStorage."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "reproweb",
+    "front_man": "repro_front_man",
+    "available": true,
+    "endpoint": "/api/agent"
+  },
+  "theme": {
+    "primary": "#2563eb"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "reproweb",
+        "front_man": "repro_front_man",
+        "aliases": ["reproweb", "repro_front_man"],
+        "url": "https://reproweb-agent.vercel.app"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "serverless",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": true
   },
   "capabilities": {
     "streaming": true,

@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 export interface MinimalRequest {
   method?: string;
   headers?: Record<string, string | string[] | undefined>;
@@ -204,6 +206,11 @@ function synthesizeAndAudit(rawTrace: ReproTrace) {
   if (failedNet.length > 0) lines.push('  expect(failedResponses).toEqual([]);');
   lines.push('  expect(consoleErrors).toEqual([]);', '});');
 
+  const generatedSpec = lines.join('\n');
+  const auditSealSha256 = createHash('sha256')
+    .update(`${masked.traceId}|APPROVED_CHECKPOINT|${counter.count}|${generatedSpec}`)
+    .digest('hex');
+
   return {
     adversarialRounds,
     auditRun: {
@@ -211,7 +218,8 @@ function synthesizeAndAudit(rawTrace: ReproTrace) {
       mode: 'sandbox_fallback',
       verdict: 'APPROVED_CHECKPOINT',
       totalRedactions: counter.count,
-      generatedSpec: lines.join('\n'),
+      auditSealSha256,
+      generatedSpec,
     },
   };
 }

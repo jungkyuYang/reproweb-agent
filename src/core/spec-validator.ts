@@ -11,12 +11,23 @@ export function validateOpenAgenticBundle(bundle: {
 }): SpecCheckResult {
   const checks: Array<{ name: string; pass: boolean; detail: string }> = [];
 
-  const awpVersion = bundle.manifest.awp_version;
-  const networks = bundle.manifest.networks as Record<string, unknown> | undefined;
+  const networksRaw = bundle.manifest.networks;
+  const primaryNetwork = Array.isArray(networksRaw)
+    ? (networksRaw[0] as Record<string, unknown> | undefined)
+    : undefined;
+  const legacyPrimary =
+    !Array.isArray(networksRaw) && networksRaw && typeof networksRaw === 'object'
+      ? (networksRaw as Record<string, unknown>).primary
+      : undefined;
+  const llmRouter = bundle.manifest.llm_router as Record<string, unknown> | undefined;
+  const hasOfficialNetworks =
+    typeof primaryNetwork?.hocon === 'string' && typeof primaryNetwork?.front_man === 'string';
   checks.push({
-    name: 'agent-manifest.json (awp_version & primary network)',
-    pass: typeof awpVersion === 'string' && typeof networks?.primary === 'string',
-    detail: `awp_version=${String(awpVersion ?? 'missing')}, primary=${String(networks?.primary ?? 'missing')}`,
+    name: 'agent-manifest.json (Cognizant MVP networks & Otari router)',
+    pass: hasOfficialNetworks || (typeof bundle.manifest.awp_version === 'string' && typeof legacyPrimary === 'string'),
+    detail: hasOfficialNetworks
+      ? `front_man=${String(primaryNetwork?.front_man)}, hocon=${String(primaryNetwork?.hocon)}, router=${String(llmRouter?.byok_router ?? 'none')}`
+      : `awp_version=${String(bundle.manifest.awp_version ?? 'missing')}, primary=${String(legacyPrimary ?? 'missing')}`,
   });
 
   const skills = bundle.agentCard.skills;

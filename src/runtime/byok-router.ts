@@ -21,7 +21,7 @@ export const DEFAULT_BYOK_CONFIG: ByokConfig = {
   provider: 'sandbox_fallback',
   model: 'deterministic-sandbox-v1',
   apiKey: '',
-  baseUrl: 'https://api.otari.mozilla.ai/v1',
+  baseUrl: 'https://api.otari.ai/api/v1',
 };
 
 function buildDeterministicAdvice(
@@ -122,7 +122,7 @@ export async function requestRemediationAdvice(
     if (config.provider === 'openai' || config.provider === 'mozilla_otari') {
       const endpoint =
         config.provider === 'mozilla_otari'
-          ? `${(config.baseUrl || 'https://api.otari.mozilla.ai/v1').replace(/\/$/, '')}/chat/completions`
+          ? `${(config.baseUrl || 'https://api.otari.ai/api/v1').replace(/\/$/, '')}/chat/completions`
           : 'https://api.openai.com/v1/chat/completions';
 
       const res = await fetch(endpoint, {
