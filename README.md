@@ -11,7 +11,7 @@
 curl -sS https://reproweb-agent.vercel.app/api/agent
 ```
 
-> **Design History & Tradeoffs**: See [Architecture Decision Records](docs/ARCHITECTURE-DECISIONS.md) for why `src/core/*` is decoupled from React/Vercel, BYOK + deterministic sandbox fallback, 2-round Gatekeeper SHA-256 sealing, and `/api/agent` payload/security guards (`Vitest 21/21 PASS`).
+> **Story, Process & ADRs**: See [Product Story & Evidence](docs/PRODUCT-STORY-AND-EVIDENCE.md) and [Architecture Decision Records](docs/ARCHITECTURE-DECISIONS.md) for why `src/core/*` is decoupled from React/Vercel, BYOK + deterministic sandbox fallback, ReproSnap MCP interoperability, and `/api/agent` security guards (`Vitest 22/22 PASS`).
 
 ## What It Does
 **ReproWeb Agent** is a conforming **Open Agentic Website** that turns raw browser failure traces (DOM clicks, failed network calls, console errors) into **Gatekeeper-verified Playwright (`.spec.ts`) reproduction tests** with **Zero-Leak local secret masking**.
