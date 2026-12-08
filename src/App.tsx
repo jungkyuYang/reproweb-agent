@@ -227,6 +227,9 @@ export function App() {
 
   return (
     <div className="shell">
+      <a className="skip-link" href="#main-content">
+        Skip to diagnostic workbench
+      </a>
       <header className="topbar">
         <div>
           <div className="brand-row">
@@ -264,7 +267,7 @@ export function App() {
         </div>
       </header>
 
-      <main className="grid">
+      <main id="main-content" tabIndex={-1} className="grid">
         {/* Left: Fixtures + Trace JSON + BYOK */}
         <section className="panel">
           <div className="panel-head">
@@ -276,7 +279,7 @@ export function App() {
             <div className="live-sandbox-row">
               <div>
                 <strong>Interactive Bug Trigger</strong>
-                <p className="muted">{liveStatus}</p>
+                <p className="muted" role="status" aria-live="polite">{liveStatus}</p>
               </div>
               <button
                 id="live-pay-btn"
