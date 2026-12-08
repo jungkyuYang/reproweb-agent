@@ -1,6 +1,17 @@
 # ReproWeb Agent — Open Agentic Web Diagnostic Node
 
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-reproweb--agent.vercel.app-0f766e?style=for-the-badge&logo=vercel&logoColor=white)](https://reproweb-agent.vercel.app)
+[![CI](https://github.com/jungkyuYang/reproweb-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/jungkyuYang/reproweb-agent/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](./LICENSE)
+
 > **Open Agentic Web Challenge (Cognizant · MIT NANDA · Mozilla Otari · AWS)** submission built on the open-source [ReproSnap](https://github.com/jungkyuYang/reprosnap) causal browser debugging engine.
+
+## Quick Try (`/api/agent` JSON-RPC 2.0 / MCP)
+```bash
+curl -sS https://reproweb-agent.vercel.app/api/agent
+```
+
+> **Design History & Tradeoffs**: See [Architecture Decision Records](docs/ARCHITECTURE-DECISIONS.md) for why `src/core/*` is decoupled from React/Vercel, BYOK + deterministic sandbox fallback, 2-round Gatekeeper SHA-256 sealing, and `/api/agent` payload/security guards (`Vitest 21/21 PASS`).
 
 ## What It Does
 **ReproWeb Agent** is a conforming **Open Agentic Website** that turns raw browser failure traces (DOM clicks, failed network calls, console errors) into **Gatekeeper-verified Playwright (`.spec.ts`) reproduction tests** with **Zero-Leak local secret masking**.

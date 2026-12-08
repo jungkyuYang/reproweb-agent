@@ -70,4 +70,38 @@ describe('/api/agent MCP & A2A Serverless Endpoint', () => {
     expect(data.result.auditRun.verdict).toBe('APPROVED_CHECKPOINT');
     expect(data.result.auditRun.totalRedactions).toBeGreaterThanOrEqual(4);
   });
+
+  it('sets security headers and rejects unsupported methods (405) and malformed JSON (400)', async () => {
+    const putMock = createMockRes();
+    await handler({ method: 'PUT' }, putMock.res);
+    expect(putMock.getStatus()).toBe(405);
+    expect(putMock.getHeaders()['X-Content-Type-Options']).toBe('nosniff');
+    expect(putMock.getHeaders()['Cache-Control']).toBe('no-store');
+
+    const badJsonMock = createMockRes();
+    await handler({ method: 'POST', body: '{not-valid-json' }, badJsonMock.res);
+    expect(badJsonMock.getStatus()).toBe(400);
+  });
+
+  it('enforces 100KB payload limit and 200-event ceiling with HTTP 413', async () => {
+    const bigPayloadMock = createMockRes();
+    await handler({ method: 'POST', body: JSON.stringify({ errorLog: 'x'.repeat(110_000) }) }, bigPayloadMock.res);
+    expect(bigPayloadMock.getStatus()).toBe(413);
+
+    const manyEventsMock = createMockRes();
+    const events = Array.from({ length: 201 }, (_, i) => ({
+      id: `ev-${i}`,
+      timestampMs: 1000 + i,
+      kind: 'click',
+      selector: '#btn',
+    }));
+    await handler(
+      {
+        method: 'POST',
+        body: { trace: { traceId: 'too-many', pageUrl: 'https://example.com', capturedAt: '2026-12-08T00:00:00Z', events } },
+      },
+      manyEventsMock.res
+    );
+    expect(manyEventsMock.getStatus()).toBe(413);
+  });
 });
