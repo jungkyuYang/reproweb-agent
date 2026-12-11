@@ -1,5 +1,26 @@
 import { expect, test } from '@playwright/test';
 
+test('publication badge and link follow the manifest when a network moves or its entry disappears', async ({ page }) => {
+  let missingEntry = false;
+  await page.route('**/agent-manifest.json', async route => {
+    const response = await route.fetch();
+    const manifest = await response.json();
+    manifest.networks[0].hocon = './relocated.network.json';
+    if (missingEntry) manifest.networks[0].front_man = 'not_in_this_network';
+    await route.fulfill({ json: manifest });
+  });
+  await page.route('**/relocated.network.json', async route => {
+    const response = await route.fetch({ url: new URL('/reproweb.network.json', route.request().url()).href });
+    await route.fulfill({ response });
+  });
+  await page.goto('/');
+  await expect(page.getByText('Public bundle: 4/4 PASS')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'network.json', exact: true })).toHaveAttribute('href', /\/relocated\.network\.json$/);
+  missingEntry = true;
+  await page.reload();
+  await expect(page.getByText('Public bundle: CHECK')).toBeVisible();
+});
+
 test('live conformance, 4-agent diagnostic run, and A2A peer inspection pass with zero console errors', async ({
   page,
 }) => {
@@ -14,8 +35,8 @@ test('live conformance, 4-agent diagnostic run, and A2A peer inspection pass wit
 
   await page.goto('/');
 
-  // 1. Live Stage 1 Conformance 4/4 PASS badge
-  await expect(page.getByText('Stage 1 Conformance: 4/4 PASS')).toBeVisible();
+  // 1. Live public bundle checks
+  await expect(page.getByText('Public bundle: 4/4 PASS')).toBeVisible();
 
   // 2. Trigger live double-click race bug and verify adversarial Round 1 REJECT -> Round 2 PASS
   const livePayBtn = page.getByRole('button', { name: 'Pay $49 (Double-Click)' });

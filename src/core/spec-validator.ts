@@ -1,6 +1,26 @@
 export interface SpecCheckResult {
   pass: boolean;
+  networkUrl?: string;
   checks: Array<{ name: string; pass: boolean; detail: string }>;
+}
+
+/** Inspect the first advertised network of this site's public demo. */
+export async function inspectPublishedBundle(manifestUrl: URL, read: typeof fetch = fetch): Promise<SpecCheckResult> {
+  async function json(path: string) {
+    const url = new URL(path, manifestUrl);
+    if (!['https:', 'http:'].includes(url.protocol)) throw new Error('Invalid publication URL');
+    const response = await read(url, { credentials: 'omit' });
+    if (!response.ok) throw new Error(`Unavailable publication: ${url.pathname}`);
+    return await response.json() as Record<string, unknown>;
+  }
+  const manifest = await json(manifestUrl.href);
+  const networks = manifest.networks;
+  const path = Array.isArray(networks) ? networks[0]?.hocon : './reproweb.network.json';
+  if (typeof path !== 'string' || !path.trim()) throw new Error('Missing primary network path');
+  const [network, agentCard, mcp] = await Promise.all([
+    json(path), json('./.well-known/agent-card.json'), json('./agent-mcp.json'),
+  ]);
+  return { ...validateOpenAgenticBundle({ manifest, network, agentCard, mcp }), networkUrl: new URL(path, manifestUrl).href };
 }
 
 export function validateOpenAgenticBundle(bundle: {
@@ -43,10 +63,13 @@ export function validateOpenAgenticBundle(bundle: {
   });
 
   const tools = bundle.network.tools;
+  const entry = primaryNetwork?.front_man;
+  const entryMatches = Array.isArray(tools) && tools.filter(t => t?.name === entry).length === 1;
+  const entryValid = !Array.isArray(networksRaw) || (typeof entry === 'string' && !!entry.trim() && entryMatches);
   checks.push({
-    name: 'reproweb.network.json (Front-Man & specialist tools)',
-    pass: Array.isArray(tools) && tools.length >= 2 && typeof bundle.network.llm_config === 'object',
-    detail: `tools=${Array.isArray(tools) ? tools.length : 0}`,
+    name: 'Published network (Front-Man & specialist tools)',
+    pass: Array.isArray(tools) && tools.length >= 2 && !!bundle.network.llm_config && typeof bundle.network.llm_config === 'object' && entryValid,
+    detail: `tools=${Array.isArray(tools) ? tools.length : 0}, front_man=${String(entry ?? 'legacy')}, entryValid=${entryValid}`,
   });
 
   const mcpTools = bundle.mcp.tools;

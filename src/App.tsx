@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { fetchAndInspectA2APeer, type A2APeerReport } from './core/a2a-inspector.ts';
 import { parseRawBugLogToTrace } from './core/log-parser.ts';
-import { validateOpenAgenticBundle, type SpecCheckResult } from './core/spec-validator.ts';
+import { inspectPublishedBundle, type SpecCheckResult } from './core/spec-validator.ts';
 import type { ReproTrace, TimelineStep } from './core/trace-schema.ts';
 import { SAMPLE_TRACE_FIXTURES } from './fixtures/sample-traces.ts';
 import { runReproAgentNetwork, type AgentRunResult } from './runtime/agent-runner.ts';
@@ -51,21 +51,9 @@ export function App() {
     let active = true;
     async function checkLiveConformance() {
       try {
-        const [manifest, agentCard, network, mcp] = await Promise.all([
-          fetch('/agent-manifest.json').then((r) => r.json()),
-          fetch('/.well-known/agent-card.json').then((r) => r.json()),
-          fetch('/reproweb.network.json').then((r) => r.json()),
-          fetch('/agent-mcp.json').then((r) => r.json()),
-        ]);
+        const result = await inspectPublishedBundle(new URL('/agent-manifest.json', window.location.href));
         if (!active) return;
-        setConformance(
-          validateOpenAgenticBundle({
-            manifest: manifest as Record<string, unknown>,
-            agentCard: agentCard as Record<string, unknown>,
-            network: network as Record<string, unknown>,
-            mcp: mcp as Record<string, unknown>,
-          })
-        );
+        setConformance(result);
       } catch {
         if (!active) return;
         setConformance({
@@ -246,8 +234,8 @@ export function App() {
           <span className={`badge ${conformance?.pass ? 'badge-pass' : 'badge-warn'}`}>
             {conformance
               ? conformance.pass
-                ? `Stage 1 Conformance: ${conformance.checks.length}/${conformance.checks.length} PASS`
-                : 'Stage 1 Conformance: CHECK'
+                ? `Public bundle: ${conformance.checks.length}/${conformance.checks.length} PASS`
+                : 'Public bundle: CHECK'
               : 'Checking specs...'}
           </span>
           <div className="spec-links">
@@ -257,9 +245,9 @@ export function App() {
             <a href="/.well-known/agent-card.json" target="_blank" rel="noreferrer">
               agent-card.json
             </a>
-            <a href="/reproweb.network.json" target="_blank" rel="noreferrer">
+            {conformance?.networkUrl && <a href={conformance.networkUrl} target="_blank" rel="noreferrer">
               network.json
-            </a>
+            </a>}
             <a href="/agent-mcp.json" target="_blank" rel="noreferrer">
               agent-mcp.json
             </a>

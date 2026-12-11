@@ -28,7 +28,7 @@ curl -sS https://reproweb-agent.vercel.app/api/agent
 * `src/core/masking.ts` — Local Zero-Leak secret & PII redaction (JWT, Bearer, API keys, AWS/GH tokens, emails, cards)
 * `src/core/causal-chain.ts` — 2.5-second causal window extractor & duplicate POST race detector
 * `src/core/playwright-gen.ts` — Deterministic Playwright `.spec.ts` synthesizer + Gatekeeper validator
-* `src/core/spec-validator.ts` — Stage 1 Conformance validator
+* `src/core/spec-validator.ts` — four public bundle checks for this demo, including the first advertised network path and its entry tool. Browser execution and interoperability require their own checks.
 * `src/core/a2a-inspector.ts` — A2A Peer Discovery & Interoperability Inspector
 * `src/runtime/byok-router.ts` — BYOK router (Mozilla Otari / OpenAI / Anthropic / Gemini) with zero-friction deterministic sandbox fallback
 

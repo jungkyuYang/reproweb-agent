@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { extractCausalChain } from '../src/core/causal-chain.ts';
 import { maskSecrets, scanForUnmaskedSecrets } from '../src/core/masking.ts';
 import { generatePlaywrightSpec, validateGeneratedSpec } from '../src/core/playwright-gen.ts';
-import { validateOpenAgenticBundle } from '../src/core/spec-validator.ts';
+import { inspectPublishedBundle, validateOpenAgenticBundle } from '../src/core/spec-validator.ts';
 import type { ReproTrace } from '../src/core/trace-schema.ts';
 
 function readJson(relPath: string): Record<string, unknown> {
@@ -112,5 +112,30 @@ describe('ReproWeb Agent Core Building Blocks', () => {
 
     expect(result.pass).toBe(true);
     expect(result.checks.every((c) => c.pass)).toBe(true);
+  });
+
+  it('follows the published network path and checks its entry across a coordinated rename', async () => {
+    const manifest = readJson('public/agent-manifest.json');
+    const primary = (manifest.networks as Array<{ hocon: string; front_man: string }>)[0];
+    if (!primary) throw new Error('Fixture must publish a primary network');
+    const network = readJson('public/reproweb.network.json');
+    const entry = (network.tools as Array<{ name: string }>).find(tool => tool.name === primary.front_man)!;
+    const documents = new Map([
+      ['/agent-manifest.json', manifest], ['/moved/network.json', network],
+      ['/.well-known/agent-card.json', readJson('public/.well-known/agent-card.json')],
+      ['/agent-mcp.json', readJson('public/agent-mcp.json')],
+    ]);
+    const run = () => inspectPublishedBundle(new URL('https://example.org/agent-manifest.json'), async input => {
+      const doc = documents.get(new URL(String(input)).pathname);
+      return doc ? Response.json(doc) : new Response(null, { status: 404 });
+    });
+    primary.hocon = './moved/network.json';
+    expect((await run()).pass).toBe(true);
+    primary.front_man = 'renamed_entry';
+    expect((await run()).pass).toBe(false);
+    entry.name = primary.front_man;
+    expect((await run()).pass).toBe(true);
+    primary.hocon = './missing.json';
+    await expect(run()).rejects.toThrow('Unavailable publication');
   });
 });
