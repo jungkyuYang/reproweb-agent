@@ -696,7 +696,16 @@ export function App() {
                 <span>{result.durationMs}ms</span>
               </div>
               {result.auditRun.auditSealSha256 && (
-                <p className="muted" style={{ fontFamily: 'monospace', fontSize: '0.8rem', margin: '0 0 8px' }}>
+                <p
+                  className="muted"
+                  style={{
+                    fontFamily: 'monospace',
+                    fontSize: '0.78rem',
+                    margin: '0 0 8px',
+                    overflowWrap: 'anywhere',
+                    wordBreak: 'break-all',
+                  }}
+                >
                   SHA-256 Audit Seal: {result.auditRun.auditSealSha256}
                 </p>
               )}

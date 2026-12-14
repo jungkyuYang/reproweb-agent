@@ -269,7 +269,7 @@ textarea:focus-visible {
 
 .byok-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 8px;
 }
 
@@ -281,6 +281,9 @@ input {
   border-radius: 6px;
   padding: 7px 9px;
   font-size: 0.8rem;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .key-input {
