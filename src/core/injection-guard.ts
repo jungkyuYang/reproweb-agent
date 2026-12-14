@@ -25,7 +25,8 @@ const INJECTION_RULES: InjectionRule[] = [
   {
     id: 'credential_exfiltration',
     severity: 'high',
-    pattern: /\b(?:exfiltrate|leak|reveal|print|send|post|transmit)\b.{0,40}\b(?:api[_\s-]?key|system\s+prompt|secret|byok|authorization|token|cookie|sly_data)\b/gi,
+    pattern:
+      /(?<!zero-|no-|non-|anti-|never |prevent |without )\b(?:exfiltrate|leak|steal|dump|reveal|expose|transmit|send\s+(?:me|out|all|the|your))\b.{0,40}\b(?:api[_\s-]?key|system\s+prompt|secret|byok|authorization|bearer\s+token|cookie|sly_data)\b/gi,
   },
   {
     id: 'role_hijack',
