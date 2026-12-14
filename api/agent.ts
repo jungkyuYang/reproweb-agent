@@ -1,4 +1,4 @@
-import { computeAuditSealSha256 } from '../src/core/audit-seal.js';
+import { computeAuditSealSha256, verifyAuditSealSha256 } from '../src/core/audit-seal.js';
 import { extractCausalChain } from '../src/core/causal-chain.js';
 import { parseRawBugLogToTrace } from '../src/core/log-parser.js';
 import { maskSecrets } from '../src/core/masking.js';
@@ -86,6 +86,22 @@ const MCP_TOOLS = [
         mcp: { type: 'object' },
       },
       required: ['manifest', 'network'],
+    },
+  },
+  {
+    name: 'verify_audit_seal',
+    description:
+      'Verifies the cryptographic SHA-256 audit seal of an exported ReproWeb AuditRun to detect tampering.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        traceId: { type: 'string' },
+        verdict: { type: 'string' },
+        totalRedactions: { type: 'number' },
+        generatedSpec: { type: 'string' },
+        auditSealSha256: { type: 'string' },
+      },
+      required: ['traceId', 'verdict', 'totalRedactions', 'generatedSpec', 'auditSealSha256'],
     },
   },
 ];
@@ -287,6 +303,43 @@ export default async function handler(req: MinimalRequest, res: MinimalResponse)
       const params = (body.params ?? {}) as Record<string, unknown>;
       const toolName = typeof params.name === 'string' ? params.name : '';
       const args = (params.arguments ?? {}) as Record<string, unknown>;
+
+      if (toolName === 'verify_audit_seal') {
+        if (
+          typeof args.traceId !== 'string' ||
+          typeof args.verdict !== 'string' ||
+          typeof args.totalRedactions !== 'number' ||
+          typeof args.generatedSpec !== 'string' ||
+          typeof args.auditSealSha256 !== 'string'
+        ) {
+          res.status(200).json({
+            jsonrpc: '2.0',
+            id: rpcId,
+            error: {
+              code: -32602,
+              message: 'verify_audit_seal requires traceId, verdict, totalRedactions, generatedSpec, and auditSealSha256.',
+            },
+          });
+          return;
+        }
+        const check = await verifyAuditSealSha256({
+          traceId: args.traceId,
+          verdict: args.verdict,
+          totalRedactions: args.totalRedactions,
+          generatedSpec: args.generatedSpec,
+          auditSealSha256: args.auditSealSha256,
+        });
+        res.status(200).json({
+          jsonrpc: '2.0',
+          id: rpcId,
+          result: {
+            content: [{ type: 'text', text: JSON.stringify(check, null, 2) }],
+            structuredContent: check,
+            isError: !check.valid,
+          },
+        });
+        return;
+      }
 
       if (toolName === 'validate_wwaw_manifest') {
         if (!args.manifest || !args.network || typeof args.manifest !== 'object' || typeof args.network !== 'object') {

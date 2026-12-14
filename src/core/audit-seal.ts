@@ -1,13 +1,27 @@
-export async function computeAuditSealSha256(payload: {
+export interface AuditSealPayload {
   traceId: string;
   verdict: string;
   totalRedactions: number;
   generatedSpec: string;
-}): Promise<string> {
+}
+
+export async function computeAuditSealSha256(payload: AuditSealPayload): Promise<string> {
   const canonical = `${payload.traceId}|${payload.verdict}|${payload.totalRedactions}|${payload.generatedSpec}`;
   const bytes = new TextEncoder().encode(canonical);
   const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
   return Array.from(new Uint8Array(digest))
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');
+}
+
+export async function verifyAuditSealSha256(
+  payload: AuditSealPayload & { auditSealSha256: string }
+): Promise<{ valid: boolean; expected: string; provided: string }> {
+  const expected = await computeAuditSealSha256(payload);
+  const provided = payload.auditSealSha256.trim().toLowerCase();
+  return {
+    valid: expected === provided,
+    expected,
+    provided,
+  };
 }

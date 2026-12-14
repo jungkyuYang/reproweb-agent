@@ -1,4 +1,5 @@
-import { validateAndBuildNetworkGraph, type NetworkGraphValidation } from './network-graph.ts';
+import { scanObjectForPromptInjection, type InjectionScanResult } from './injection-guard.js';
+import { validateAndBuildNetworkGraph, type NetworkGraphValidation } from './network-graph.js';
 
 export interface PeerConsentPreview {
   origin: string;
@@ -10,6 +11,7 @@ export interface PeerConsentPreview {
   description: string;
   sampleQueries: string[];
   peerPolicyMode: string;
+  injectionScan: InjectionScanResult;
   guarantees: string[];
 }
 
@@ -19,6 +21,7 @@ export interface PeerCompositionResult {
   frontMan: string;
   hoconUrl: string;
   graphValidation: NetworkGraphValidation;
+  networkInjectionScan: InjectionScanResult;
   nodeNames: string[];
   executionOrder: string[];
   bounds: { maxSteps: number; maxDepth: number; timeoutMs: number };
@@ -107,6 +110,7 @@ export async function discoverPeerForConsent(
 
   const hoconUrl = new URL(hoconRel, manifestUrl).href;
   const peerPolicy = (manifest.peer_policy ?? {}) as Record<string, unknown>;
+  const injectionScan = scanObjectForPromptInjection(manifest, 'manifest');
 
   return {
     origin,
@@ -120,17 +124,18 @@ export async function discoverPeerForConsent(
       ? matched.sample_queries.filter((q): q is string => typeof q === 'string')
       : [],
     peerPolicyMode: typeof peerPolicy.mode === 'string' ? peerPolicy.mode : 'unspecified',
+    injectionScan,
     guarantees: [
       'Credentials omitted (fetch credentials: "omit"); your BYOK API key is NEVER sent to the peer origin.',
       'Your local sly_data (raw browser trace & secrets) is NEVER transmitted to the peer network.',
-      'Peer network JSON is fetched read-only, validated for cycles/bounds, and composed locally inside your browser.',
+      'Peer manifest & network JSON are scanned for indirect prompt injections and composed locally inside your browser.',
     ],
   };
 }
 
 /**
  * Step 2 of WWAW MVP 0.3 Peer Composition (only runs AFTER explicit visitor consent):
- * Fetch peer .network.json, validate graph/bounds/cycles, and compose it locally in the caller browser.
+ * Fetch peer .network.json, validate graph/bounds/cycles & prompt injections, and compose locally.
  */
 export async function composeConsentedPeerNetwork(
   preview: PeerConsentPreview,
@@ -145,6 +150,7 @@ export async function composeConsentedPeerNetwork(
   }
   const networkPayload = (await response.json()) as Record<string, unknown>;
   const graphValidation = validateAndBuildNetworkGraph(networkPayload, preview.frontMan);
+  const networkInjectionScan = scanObjectForPromptInjection(networkPayload, 'network');
 
   const nodeNames = graphValidation.graph
     ? [...graphValidation.graph.nodes.keys()]
@@ -159,6 +165,7 @@ export async function composeConsentedPeerNetwork(
     frontMan: preview.frontMan,
     hoconUrl: preview.hoconUrl,
     graphValidation,
+    networkInjectionScan,
     nodeNames,
     executionOrder: graphValidation.graph?.executionOrder ?? [],
     bounds: graphValidation.graph?.bounds ?? { maxSteps: 8, maxDepth: 3, timeoutMs: 15000 },

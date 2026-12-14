@@ -69,6 +69,7 @@ describe('/api/agent Real MCP 2025-03-26 Streamable HTTP & REST Endpoint', () =>
     expect(listData.result.tools.map((t) => t.name)).toEqual([
       'diagnose_and_synthesize_repro',
       'validate_wwaw_manifest',
+      'verify_audit_seal',
     ]);
   });
 

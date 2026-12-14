@@ -30,6 +30,14 @@ function sanitizeInputValue(selector: string, rawText: string): string {
   return rawText;
 }
 
+function buildLocatorExpression(selector: string): string {
+  const testIdMatch = selector.match(/^\[data-testid=["']([A-Za-z0-9_-]+)["']\]$/);
+  if (testIdMatch && testIdMatch[1]) {
+    return `page.getByTestId('${escapeSingleQuotes(testIdMatch[1])}')`;
+  }
+  return `page.locator('${escapeSingleQuotes(selector)}')`;
+}
+
 export function generatePlaywrightSpec(summary: CausalSummary): string {
   const dup = summary.duplicateRequests[0];
   const failedNet = summary.causalEvents.filter(
@@ -44,6 +52,7 @@ export function generatePlaywrightSpec(summary: CausalSummary): string {
     "  page.on('console', (msg) => {",
     "    if (msg.type() === 'error') consoleErrors.push(msg.text());",
     '  });',
+    "  page.on('pageerror', (err) => consoleErrors.push(err.message));",
   ];
 
   if (failedNet.length > 0) {
@@ -77,7 +86,7 @@ export function generatePlaywrightSpec(summary: CausalSummary): string {
     if (ev.kind === 'input' && ev.selector) {
       const safeVal = sanitizeInputValue(ev.selector, ev.text ?? '');
       lines.push(
-        `  await page.locator('${escapeSingleQuotes(ev.selector)}').fill('${escapeSingleQuotes(safeVal)}');`
+        `  await ${buildLocatorExpression(ev.selector)}.fill('${escapeSingleQuotes(safeVal)}');`
       );
       i += 1;
       continue;
@@ -92,19 +101,19 @@ export function generatePlaywrightSpec(summary: CausalSummary): string {
         Math.abs(next.timestampMs - ev.timestampMs) <= 500
       ) {
         const routePattern = buildPlaywrightRoutePattern(dup.url);
-        const sel = escapeSingleQuotes(ev.selector);
+        const locExpr = buildLocatorExpression(ev.selector);
         lines.push(
           `  const responsePromise = page.waitForResponse((res) => res.url().includes('${escapeSingleQuotes(routePattern.replace(/^\*\*/, ''))}') && res.request().method() === '${escapeSingleQuotes(dup.method)}');`,
           '  await Promise.all([',
-          `    page.locator('${sel}').click(),`,
-          `    page.locator('${sel}').click(),`,
+          `    ${locExpr}.click(),`,
+          `    ${locExpr}.click(),`,
           '  ]);',
           '  await responsePromise;'
         );
         i += 2;
         continue;
       }
-      lines.push(`  await page.locator('${escapeSingleQuotes(ev.selector)}').click();`);
+      lines.push(`  await ${buildLocatorExpression(ev.selector)}.click();`);
     }
     i += 1;
   }

@@ -1,6 +1,7 @@
-import { computeAuditSealSha256 } from '../core/audit-seal.ts';
-import { extractCausalChain } from '../core/causal-chain.ts';
-import { maskSecrets } from '../core/masking.ts';
+import { computeAuditSealSha256 } from '../core/audit-seal.js';
+import { extractCausalChain } from '../core/causal-chain.js';
+import { neutralizePromptInjectionInText, scanObjectForPromptInjection } from '../core/injection-guard.js';
+import { maskSecrets } from '../core/masking.js';
 import {
   SlyDataVault,
   validateAndBuildNetworkGraph,
@@ -188,19 +189,38 @@ export async function runReproAgentNetwork(
       }
 
       const maskedResult = maskSecrets(rawRead.value as ReproTrace);
+      const injectionScan = scanObjectForPromptInjection(maskedResult.masked, 'trace');
+      let injectionsNeutralized = 0;
+      const sanitizedTrace: ReproTrace = {
+        ...maskedResult.masked,
+        events: maskedResult.masked.events.map((ev) => {
+          const msgRes = ev.message ? neutralizePromptInjectionInText(ev.message) : null;
+          const txtRes = ev.text ? neutralizePromptInjectionInText(ev.text) : null;
+          const payRes = ev.payload ? neutralizePromptInjectionInText(ev.payload) : null;
+          injectionsNeutralized += (msgRes?.count ?? 0) + (txtRes?.count ?? 0) + (payRes?.count ?? 0);
+          return {
+            ...ev,
+            message: msgRes ? msgRes.sanitized : ev.message,
+            text: txtRes ? txtRes.sanitized : ev.text,
+            payload: payRes ? payRes.sanitized : ev.payload,
+          };
+        }),
+      };
       totalRedactions = maskedResult.totalRedactions;
-      causalSummary = extractCausalChain(maskedResult.masked, windowMs);
-      vault.set('masked_trace', maskedResult.masked);
+      causalSummary = extractCausalChain(sanitizedTrace, windowMs);
+      vault.set('masked_trace', sanitizedTrace);
       vault.set('causal_summary', causalSummary);
 
       emit({
         agent: node.name,
         event: 'MASK_AND_EXTRACT',
         status: 'pass',
-        summary: `Read raw_trace via sly_data policy; redacted ${totalRedactions} secret(s) locally and extracted ${causalSummary.causalEvents.length} causal events within ${windowMs}ms.`,
+        summary: `Read raw_trace via sly_data policy; redacted ${totalRedactions} secret(s), neutralized ${injectionsNeutralized} prompt-injection pattern(s), and extracted ${causalSummary.causalEvents.length} causal events within ${windowMs}ms.`,
         metrics: {
           redactions: totalRedactions,
           rulesTriggered: maskedResult.findings.length,
+          injectionsDetected: injectionScan.findings.length,
+          injectionsNeutralized,
           causalEvents: causalSummary.causalEvents.length,
           duplicateRequests: causalSummary.duplicateRequests.length,
         },

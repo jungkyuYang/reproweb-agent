@@ -34,6 +34,21 @@
         },
         "required": ["manifest", "network"]
       }
+    },
+    {
+      "name": "verify_audit_seal",
+      "description": "Verifies the cryptographic SHA-256 audit seal of an exported ReproWeb AuditRun to detect tampering.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "traceId": { "type": "string" },
+          "verdict": { "type": "string" },
+          "totalRedactions": { "type": "number" },
+          "generatedSpec": { "type": "string" },
+          "auditSealSha256": { "type": "string" }
+        },
+        "required": ["traceId", "verdict", "totalRedactions", "generatedSpec", "auditSealSha256"]
+      }
     }
   ]
 }

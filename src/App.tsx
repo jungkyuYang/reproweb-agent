@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { fetchAndInspectA2APeer, type A2APeerReport } from './core/a2a-inspector.ts';
+import { verifyAuditSealSha256 } from './core/audit-seal.ts';
 import { parseRawBugLogToTrace } from './core/log-parser.ts';
 import {
   composeConsentedPeerNetwork,
@@ -50,6 +51,7 @@ export function App() {
   const [running, setRunning] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [sealVerified, setSealVerified] = useState<'idle' | 'valid' | 'tampered'>('idle');
 
   const [peerUrl, setPeerUrl] = useState(() =>
     typeof window !== 'undefined'
@@ -128,6 +130,7 @@ export function App() {
     setLiveSteps([]);
     setResult(null);
     setSpecTab('final');
+    setSealVerified('idle');
 
     try {
       if (!parsed.traceId || !Array.isArray(parsed.events)) {
@@ -259,6 +262,18 @@ export function App() {
         ? result.auditRun.generatedSpec
         : result.draftSpec
       : '';
+
+  const handleVerifySeal = async () => {
+    if (!result?.auditRun.auditSealSha256 || !result.auditRun.generatedSpec) return;
+    const check = await verifyAuditSealSha256({
+      traceId: result.causalSummary.traceId,
+      verdict: result.auditRun.verdict,
+      totalRedactions: result.auditRun.totalRedactions,
+      generatedSpec: result.auditRun.generatedSpec,
+      auditSealSha256: result.auditRun.auditSealSha256,
+    });
+    setSealVerified(check.valid ? 'valid' : 'tampered');
+  };
 
   const handleCopySpec = async () => {
     if (!activeSpecCode) return;
@@ -696,18 +711,28 @@ export function App() {
                 <span>{result.durationMs}ms</span>
               </div>
               {result.auditRun.auditSealSha256 && (
-                <p
-                  className="muted"
-                  style={{
-                    fontFamily: 'monospace',
-                    fontSize: '0.78rem',
-                    margin: '0 0 8px',
-                    overflowWrap: 'anywhere',
-                    wordBreak: 'break-all',
-                  }}
-                >
-                  SHA-256 Audit Seal: {result.auditRun.auditSealSha256}
-                </p>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '8px' }}>
+                  <p
+                    className="muted"
+                    style={{
+                      fontFamily: 'monospace',
+                      fontSize: '0.78rem',
+                      margin: 0,
+                      overflowWrap: 'anywhere',
+                      wordBreak: 'break-all',
+                      flex: '1 1 240px',
+                    }}
+                  >
+                    SHA-256 Audit Seal: {result.auditRun.auditSealSha256}
+                  </p>
+                  <button type="button" className="ghost-btn" onClick={() => void handleVerifySeal()}>
+                    {sealVerified === 'valid'
+                      ? 'Seal Verified ✓'
+                      : sealVerified === 'tampered'
+                        ? 'Seal Mismatch!'
+                        : 'Verify Seal'}
+                  </button>
+                </div>
               )}
               {result.adversarialRounds > 1 && (
                 <div className="tab-row">
@@ -783,7 +808,14 @@ export function App() {
 
         {peerConsent && (
           <div className="advice-box" style={{ marginTop: '12px' }}>
-            <h3>Peer Consent Gate — {peerConsent.brand}</h3>
+            <h3>
+              Peer Consent Gate — {peerConsent.brand}{' '}
+              <span className={`badge ${peerConsent.injectionScan.clean ? 'badge-pass' : 'badge-fail'}`}>
+                {peerConsent.injectionScan.clean
+                  ? 'Prompt Injection Scan: CLEAN'
+                  : `INJECTION RISK (${peerConsent.injectionScan.findings.length})`}
+              </span>
+            </h3>
             <p>
               <strong>Origin:</strong> {peerConsent.origin} · <strong>Network:</strong> {peerConsent.networkName} ·{' '}
               <strong>Front-Man:</strong> {peerConsent.frontMan} · <strong>Policy:</strong> {peerConsent.peerPolicyMode}
