@@ -9,11 +9,11 @@ describe('A2A Peer Inspector', () => {
       readFileSync(resolve(process.cwd(), 'public/.well-known/agent-card.json'), 'utf8')
     ) as Record<string, unknown>;
 
-    const report = inspectAgentCardPayload('https://reproweb.vercel.app/.well-known/agent-card.json', raw);
+    const report = inspectAgentCardPayload('https://reproweb-agent.vercel.app/.well-known/agent-card.json', raw);
     expect(report.compatible).toBe(true);
     expect(report.score).toBe(100);
     expect(report.skillCount).toBe(3);
-    expect(report.supportsStreaming).toBe(true);
+    expect(report.supportsStreaming).toBe(false);
     expect(report.supportsByok).toBe(true);
     expect(report.warnings).toEqual([]);
   });

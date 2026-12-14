@@ -8,34 +8,24 @@
 ## 1. Devpost Submission Copy (Ready to Paste)
 
 ### Tagline (≤ 120 chars)
-> Open Agentic Web diagnostic node that turns browser crashes into verified Playwright tests with zero-leak local masking.
+> WWAW MVP 0.3 diagnostic node that turns browser crashes into verified Playwright tests with sly_data secret isolation.
 
 ### Inspiration
-Autonomous web agents are rapidly entering real browsers, yet when a page breaks—duplicate checkout submits, 401 refresh storms, or strict CSP null crashes—agents fail silently or leak sensitive tokens into prompts. We wanted to build an open, interoperable **QA & trust building block** for the Open Agentic Web: a browser-native diagnostic node that any user or peer A2A agent can call to turn a messy failure trace into a deterministic, gatekeeper-verified Playwright reproduction test without ever exposing secrets.
+Autonomous web agents are entering real browsers, yet when a page breaks—duplicate checkout submits, 401 refresh storms, or runtime crashes—agents fail silently or leak sensitive tokens into LLM prompts. We built an open, interoperable **QA & trust building block** for the Open Agentic Web: a WWAW MVP 0.3 browser-native diagnostic node that isolates raw traces in local `sly_data`, composes peer networks locally after visitor consent, and emits Gatekeeper-verified Playwright `.spec.ts` reproduction tests.
 
 ### What it does
-**ReproWeb Agent** is a conforming Open Agentic Website built on top of our open-source **ReproSnap** causal browser engine:
-1. **Standard Discovery & Live Self-Conformance**: Exposes `/agent-manifest.json` (`awp_version: "0.2"`), `/.well-known/agent-card.json` (A2A), `/reproweb.network.json`, `/agent-mcp.json`, and a live `/api/agent` JSON-RPC 2.0 / MCP endpoint with open CORS headers—and verifies all 4 conformance artifacts live in-browser on load (`4/4 PASS`).
-2. **Zero-Leak Local Privacy Masking**: Redacts JWTs, Bearer tokens, API keys, AWS/GitHub tokens, emails, and credit card patterns locally in pure TypeScript *before* any LLM reasoning.
-3. **Adversarial 2-Round Gatekeeper Loop**:
-   - **Round 1**: Synthesizes a draft Playwright `.spec.ts` from the 2.5-second causal window.
-   - **Adversarial Gate**: If a duplicate POST race condition was observed, `conformance_gatekeeper` **rejects Round 1 (`REJECT_ROUND_1`)** if deterministic `page.route()` call-count assertions are missing.
-   - **Round 2**: `playwright_spec_builder` hardens the spec with `page.route()` + `expect(observedCalls).toBe(1)` and passes **`APPROVED_CHECKPOINT`** with 0 unmasked leaks.
-4. **BYOK + Zero-Friction Deterministic Fallback**: Supports user-supplied keys (`Mozilla Otari`, `OpenAI`, `Anthropic`, `Google Gemini`) stored strictly in `sessionStorage`, plus a deterministic sandbox fallback so judges can test immediately without API keys.
-5. **Interactive Bug Trigger, Real Bug-Log Parser & A2A Peer Inspector**: Judges can double-click **`Pay $49`** right inside the UI to trigger a live 409 race capture, **OR paste any real stack trace / URL / HTTP 4xx–5xx error log** (or send it via `POST /api/agent` JSON-RPC 2.0) to auto-parse, redact secrets, and generate a tailored downloadable `.spec.ts` + `AuditRun` JSON—plus inspect any remote Open Agentic Website's `/.well-known/agent-card.json`.
+**ReproWeb Agent** is a **WWAW MVP Profile 0.3** Open Agentic Website built on our open-source **ReproSnap** causal browser engine:
+1. **Declarative WWAW MVP 0.3 Discovery & Execution**: Publishes `/agent-manifest.json`, `/reproweb.network.json` (`function` objects, acyclic `tools[]` graph, `max_steps`/`max_depth`/`timeout_ms`, per-agent `sly_data` allow policy), `/links.json`, `/agent-mcp.json`, and `/.well-known/agent-card.json`—and dynamically loads and validates the published graph in-browser (`Public bundle: 5/5 PASS`).
+2. **Enforced `sly_data` Private Context Isolation**: Raw browser traces stay inside `SlyDataVault` (`sly_data.raw_trace`). Only `causal_privacy_analyzer` is allowed to read `raw_trace` locally to redact JWTs, Bearer tokens, API keys, cookies, emails, and cards; downstream `playwright_spec_builder` is policy-blocked from reading `raw_trace` and logs the enforcement proof.
+3. **Honest Gatekeeper & Real LLM Self-Correction**:
+   - In **Deterministic Sandbox Mode (Free, No Key)**, judges get instant, zero-friction verification with runnable Playwright `.spec.ts` output (valid route globs, RFC 2606 safe email placeholder, `Promise.all` + `waitForResponse` race assertions) and a real Web Crypto `SHA-256` audit seal issued only on Gatekeeper PASS.
+   - In **Live BYOK / Mozilla Otari Mode**, the user's chosen LLM generates the Playwright spec; if `conformance_gatekeeper` catches a real defect (leaked secret, missing assertion, broken glob, missing race guard), it feeds the exact rejection reasons back for a real Round 2 LLM self-correction.
+4. **RFC 2119 Compliant BYOK & Mozilla Otari Router**: Supports Mozilla Otari (US `api.otari.ai` / EU `eu.api.otari.ai` / custom Router Base URL), OpenAI, Anthropic, and Google Gemini (strictly via `x-goog-api-key` header — never URL query params), stores settings only in `sessionStorage` with a 1-click **Delete Saved Profile** button, and halts with a clear setup error if a BYOK key is omitted.
+5. **Consent-Gated Peer Network Composition & Real MCP `2025-03-26`**: Visitors can discover any remote WWAW site's `agent-manifest.json`, inspect an explicit **Consent Gate** guaranteeing zero BYOK/`sly_data` leakage, and compose the peer `.network.json` locally in their browser. External clients can also call `/api/agent` via standard MCP `2025-03-26` Streamable HTTP (`initialize`, `tools/list`, `tools/call`).
 
 ### How we built it
-- **Pure-TS Domain Core (`src/core/`)**: Decoupled, framework-free modules (`masking.ts`, `causal-chain.ts`, `log-parser.ts`, `playwright-gen.ts`, `spec-validator.ts`, `a2a-inspector.ts`) with full unit test coverage in Vitest.
-- **Browser-Native Runtime + Serverless MCP (`src/runtime/`, `api/agent.ts`)**: Runs the 4-agent network (`repro_front_man` → `causal_privacy_analyzer` → `playwright_spec_builder` → `conformance_gatekeeper`) in-browser or via `POST /api/agent` (JSON-RPC 2.0, supporting both structured traces and arbitrary `url` + `errorLog` inputs).
-- **4-Gate Self-Verification**: Verified with strict `tsc --noEmit`, `vitest` (19/19 including security, multi-provider BYOK, and raw-log parser tests), `vite build`, and headless Chromium Playwright E2E (`0` console errors, `0` page errors), with cryptographic `SHA-256` audit seals on every `POST /api/agent` run.
-
-### Challenges we ran into
-Ensuring zero-leak security while keeping browser-side BYOK flexible across providers—and designing an adversarial gate that genuinely catches weak generated tests instead of rubber-stamping LLM output.
-
-### Accomplishments that we're proud of
-- Full Stage 1 Open Agentic Web + A2A + MCP conformance verified live in-browser and via CORS-enabled endpoints.
-- Genuine 2-round adversarial rejection → hardening loop visible side-by-side in the UI.
-- 100% deterministic sandbox fallback so any judge or peer agent gets instant, repeatable verification with zero setup.
+- **Shared Pure-TS Core (`src/core/`)**: `network-graph.ts`, `peer-composer.ts`, `masking.ts`, `causal-chain.ts`, `log-parser.ts`, `playwright-gen.ts`, `audit-seal.ts`, `spec-validator.ts`, and `a2a-inspector.ts` shared directly by both the React browser runtime and Vercel Serverless `/api/agent`.
+- **4-Gate Self-Verification**: Strict `tsc --noEmit`, **Vitest 31/31 PASS** (WWAW 0.3 graph/cycles, Peer Composition, RFC 2119 BYOK, real MCP `2025-03-26`, ReproSnap interop, security), `vite build`, and Chromium **Playwright E2E 2/2 PASS** (`0` console errors, `0` page errors).
 
 ---
 
@@ -43,11 +33,11 @@ Ensuring zero-leak security while keeping browser-side BYOK flexible across prov
 
 > **녹화 팁**: 마이크 또렷하게, BGM 끄기, 브라우저 1280×720(또는 1920×1080 125% 확대), 로딩/타이핑 구간 컷편집, **총 길이 1:45 ~ 1:55 엄수**.
 
-| 구간 | 화면 조작 (Cue) | 본인 영어 대본 (읽기용 · 약 220단어) |
+| 구간 | 화면 조작 (Cue) | 본인 영어 대본 (읽기용 · 약 225단어) |
 | :--- | :--- | :--- |
-| **0:00 ~ 0:08**<br>*(3초 훅)* | 라이브 URL 메인 화면 풀샷 | *"Hi, I'm Jungkyu. Web agents fail silently in real browsers—and worse, they leak tokens into prompts. **ReproWeb Agent** is an Open Agentic Web node that turns any browser crash into a verified Playwright test with zero secret leaks."* |
-| **0:08 ~ 0:25**<br>*(Stage 1 스펙 즉시 증명)* | 상단 `Stage 1 Conformance: 4/4 PASS` 배지 마우스 호버 → `agent-manifest.json` 및 `agent-card.json` 탭 잠깐 보여주기 | *"Right at the top, our runtime fetches and validates all four Open Agentic Web standards live in the browser: `agent-manifest.json` v0.2, A2A `agent-card.json`, our 4-agent `network.json`, and our MCP endpoint."* |
-| **0:25 ~ 0:40**<br>*(BYOK & 로컬 프라이버시)* | 좌측 `BYOK / LLM Provider Settings` 드롭다운 열기 (Mozilla Otari · OpenAI · Gemini · Sandbox) | *"Users can bring their own key via Mozilla Otari, OpenAI, or Gemini—stored only in sessionStorage—or run immediately in our deterministic sandbox fallback with zero setup."* |
-| **0:40 ~ 1:15**<br>*(라이브 버그 발생 → 적대적 Round 1 반려 → Round 2 통과)* | `Pay $49 (Double-Click)` 버튼 2회 연타 → 중앙 타임라인 `REJECT_ROUND_1`(빨간색) & `HARDEN_SPEC_R2` & `APPROVED_CHECKPOINT`(초록색) 강조 → 우측 `Round 1 · Rejected Draft` vs `Round 2 · Hardened PASS` 탭 전환 | *"Watch what happens when I double-click Pay $49. It captures a live 409 checkout race with a raw API key. First, our local masker redacts secrets before any reasoning. Next, our adversarial gatekeeper actually **rejects Round 1** because the draft lacks a network call-count guard. In Round 2, the builder injects `page.route` and `expect(observedCalls).toBe(1)`, passing with zero leaked secrets. You can compare the rejected Round 1 draft and the hardened Round 2 spec side-by-side."* |
-| **1:15 ~ 1:35**<br>*(Real Log Parser · A2A Peer Inspector · Export)* | 실제 에러 로그 입력창 & `Download .spec.ts` · `Export Audit JSON` 보여준 뒤 하단 `Inspect A2A Card` 클릭 → `Score: 100/100 · A2A COMPATIBLE` 확인 | *"Judges can also paste any real stack trace or HTTP error to download a custom `.spec.ts`, and because the Open Agentic Web is about interoperability, our built-in A2A Peer Inspector validates any remote site's `agent-card.json`."* |
-| **1:35 ~ 1:50**<br>*(Under-the-hood & 마무리)* | 터미널/README에서 4중 QA 통과 (`typecheck · vitest 19/19 · vite build · Playwright E2E PASS`) 5초 노출 | *"Built with pure TypeScript modules, 19 unit, BYOK, and security tests, SHA-256 audit seals, and its own Chromium Playwright E2E gate—100% open-source MIT. Thank you!"* |
+| **0:00 ~ 0:08**<br>*(3초 훅)* | 라이브 URL 메인 화면 풀샷 | *"Hi, I'm Jungkyu. When web agents crash in real browsers, they fail silently or leak tokens into prompts. **ReproWeb Agent** is a WWAW MVP 0.3 diagnostic node that turns browser crashes into verified Playwright tests with zero secret leaks."* |
+| **0:08 ~ 0:26**<br>*(WWAW 0.3 번들 실증)* | 상단 `Public bundle: 5/5 PASS` → `agent-manifest.json`, `network.json`(`function` 객체·`tools[]`·`sly_data`), `links.json` 확인 | *"On load, the browser follows our published `agent-manifest.json` to `reproweb.network.json`, `links.json`, and `agent-mcp.json`—verifying acyclic `tools` routing, `function` schemas, and `sly_data` policies live."* |
+| **0:26 ~ 0:44**<br>*(RFC 2119 BYOK & Otari)* | `BYOK / Mozilla Otari Settings` 열기 → US/EU Router Base URL 프리셋·키 미입력 Setup Error·`Delete Saved Profile` 1클릭 시연 | *"Users can bring their own key via Mozilla Otari US or EU, OpenAI, Anthropic, or Gemini—always via headers, never in URLs, deletable in one click—or test immediately in our free deterministic sandbox."* |
+| **0:44 ~ 1:16**<br>*(라이브 Fetch 레이스 → 선언형 그래프 · `sly_data` · SHA-256)* | `Pay $49 (Double-Click)` 2회 클릭 → 중앙 선언형 그래프 실행 순서 & `sly_data` 차단 로그(`playwright_spec_builder · raw_trace: BLOCKED`) → 우측 `APPROVED_CHECKPOINT`, `Unmasked Leaks: 0`, `SHA-256 Audit Seal`, `Download .spec.ts` 확인 | *"Watch as I double-click Pay $49. It captures a live duplicate checkout race, isolates the raw trace in local `sly_data`, redacts the Bearer token before downstream agents run—proving `raw_trace` is blocked for the spec builder—and emits a runnable Playwright `.spec.ts` sealed with SHA-256."* |
+| **1:16 ~ 1:36**<br>*(WWAW 0.3 Peer Composition & MCP)* | 하단 `Discover Peer (WWAW 0.3)` 클릭 → Consent Gate 확인 → `Approve Consent & Compose Locally` → `WWAW 0.3 GRAPH VALID` + `BYOK/sly_data Sent to Peer: NO` 확인 | *"For true Open Agentic Web interoperability, our Peer Composer discovers remote `agent-manifest.json` networks, shows an explicit consent gate guaranteeing zero BYOK or `sly_data` leakage, and validates the peer graph locally—while `/api/agent` serves real MCP 2025-03-26 Streamable HTTP."* |
+| **1:36 ~ 1:50**<br>*(검증 & 마무리)* | 터미널 `tsc · Vitest 31/31 · vite build · Playwright E2E 2/2 PASS` 노출 | *"Built with shared pure TypeScript modules, 31 unit and protocol tests, and Chromium E2E checks—100% open-source MIT. Thank you!"* |

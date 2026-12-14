@@ -1,19 +1,20 @@
 {
   "brand": "ReproWeb Agent",
-  "awp_version": "0.2",
+  "spec_profile": "wwaw-mvp-0.3",
   "domain": "reproweb-agent.vercel.app",
-  "intent": "Open Agentic Web diagnostic & deterministic Playwright reproduction node for browser failures with zero-leak local secret masking.",
+  "intent": "Open Agentic Web diagnostic & deterministic Playwright reproduction node for browser failures with zero-leak local secret masking and sly_data isolation.",
+  "links_url": "./links.json",
   "networks": [
     {
       "name": "reproweb",
       "front_man": "repro_front_man",
       "hocon": "./reproweb.network.json",
       "description": "Diagnose browser race conditions, HTTP 4xx/5xx failures, and uncaught exceptions into gatekeeper-verified Playwright .spec.ts tests with zero-leak local secret masking.",
-      "tags": ["agentified-website", "qa-automation", "playwright", "privacy-first"],
+      "tags": ["agentified-website", "qa-automation", "playwright", "privacy-first", "wwaw-mvp-0.3"],
       "sample_queries": [
-        "Trigger a double-click checkout 409 race and compare Round 1 rejected draft vs Round 2 hardened spec.",
-        "Paste a real POST /api/orders 500 stack trace with a Bearer token and generate a redacted Playwright repro test.",
-        "Inspect a peer Open Agentic Website's /.well-known/agent-card.json for A2A interoperability."
+        "Trigger a live checkout double-click 409 race and generate a verified Playwright .spec.ts test.",
+        "Paste a real POST /api/orders 500 stack trace with a Bearer token and generate a zero-leak Playwright repro test.",
+        "Compose a remote WWAW MVP 0.3 peer network locally after explicit visitor consent with sly_data and BYOK key isolation."
       ]
     }
   ],
@@ -26,7 +27,7 @@
   "peer_policy": {
     "mode": "open",
     "deny_origins": [],
-    "note": "Public CORS-enabled A2A & MCP diagnostic node; visitor BYOK keys stay strictly in browser sessionStorage."
+    "note": "Public CORS-enabled WWAW MVP 0.3, MCP Streamable HTTP & A2A diagnostic node; visitor BYOK keys stay strictly in browser sessionStorage and are never sent to peer origins."
   },
   "agent_mcp": {
     "protocol": "nsdeploy-agent-mcp/v1",
@@ -45,7 +46,7 @@
         "network": "reproweb",
         "front_man": "repro_front_man",
         "aliases": ["reproweb", "repro_front_man"],
-        "url": "https://reproweb-agent.vercel.app"
+        "url": "https://reproweb-agent.vercel.app/reproweb"
       }
     ],
     "imports": [],
@@ -62,10 +63,13 @@
     "public_mcp_facade": true
   },
   "capabilities": {
-    "streaming": true,
+    "streaming": false,
     "mcp_endpoint": "./agent-mcp.json",
     "agent_card": "./.well-known/agent-card.json",
+    "links": "./links.json",
     "byok": true,
-    "deterministic_sandbox_fallback": true
+    "sly_data_isolation": true,
+    "peer_composition": true,
+    "deterministic_sandbox_mode": true
   }
 }

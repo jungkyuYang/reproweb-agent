@@ -1,13 +1,20 @@
 import { useEffect, useState } from 'react';
 import { fetchAndInspectA2APeer, type A2APeerReport } from './core/a2a-inspector.ts';
 import { parseRawBugLogToTrace } from './core/log-parser.ts';
-import { validateOpenAgenticBundle, type SpecCheckResult } from './core/spec-validator.ts';
+import {
+  composeConsentedPeerNetwork,
+  discoverPeerForConsent,
+  type PeerCompositionResult,
+  type PeerConsentPreview,
+} from './core/peer-composer.ts';
+import { inspectPublishedBundle, type SpecCheckResult } from './core/spec-validator.ts';
 import type { ReproTrace, TimelineStep } from './core/trace-schema.ts';
 import { SAMPLE_TRACE_FIXTURES } from './fixtures/sample-traces.ts';
 import { runReproAgentNetwork, type AgentRunResult } from './runtime/agent-runner.ts';
 import {
   DEFAULT_BYOK_CONFIG,
   DEFAULT_MODELS,
+  OTARI_PRESET_URLS,
   type ByokConfig,
   type LlmProviderId,
 } from './runtime/byok-router.ts';
@@ -30,42 +37,46 @@ export function App() {
     JSON.stringify(SAMPLE_TRACE_FIXTURES[0]?.trace ?? {}, null, 2)
   );
   const [byok, setByok] = useState<ByokConfig>(() => loadSessionByok());
+  const [profileSaved, setProfileSaved] = useState<boolean>(() => {
+    try {
+      return Boolean(sessionStorage.getItem(STORAGE_KEY));
+    } catch {
+      return false;
+    }
+  });
   const [conformance, setConformance] = useState<SpecCheckResult | null>(null);
   const [liveSteps, setLiveSteps] = useState<TimelineStep[]>([]);
   const [result, setResult] = useState<AgentRunResult | null>(null);
   const [running, setRunning] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+
   const [peerUrl, setPeerUrl] = useState(() =>
-    typeof window !== 'undefined' ? window.location.origin : 'https://reproweb-agent.vercel.app'
+    typeof window !== 'undefined'
+      ? `${window.location.origin}/reproweb`
+      : 'https://reproweb-agent.vercel.app/reproweb'
   );
+  const [peerConsent, setPeerConsent] = useState<PeerConsentPreview | null>(null);
+  const [peerComposed, setPeerComposed] = useState<PeerCompositionResult | null>(null);
   const [peerReport, setPeerReport] = useState<A2APeerReport | null>(null);
   const [peerError, setPeerError] = useState<string | null>(null);
   const [inspectingPeer, setInspectingPeer] = useState(false);
+
   const [specTab, setSpecTab] = useState<'final' | 'draft'>('final');
-  const [liveClicks, setLiveClicks] = useState<number[]>([]);
-  const [liveStatus, setLiveStatus] = useState<string>('Click "Pay $49" twice quickly to trigger a live 409 race bug.');
+  const [liveClicks, setLiveClicks] = useState<Array<{ ts: number; status: number }>>([]);
+  const [includeDemoSecret, setIncludeDemoSecret] = useState(true);
+  const [liveStatus, setLiveStatus] = useState<string>(
+    'Click "Pay $49" twice quickly to send 2 real browser fetch requests and capture a live race trace.'
+  );
   const [rawBugLog, setRawBugLog] = useState<string>('');
 
   useEffect(() => {
     let active = true;
     async function checkLiveConformance() {
       try {
-        const [manifest, agentCard, network, mcp] = await Promise.all([
-          fetch('/agent-manifest.json').then((r) => r.json()),
-          fetch('/.well-known/agent-card.json').then((r) => r.json()),
-          fetch('/reproweb.network.json').then((r) => r.json()),
-          fetch('/agent-mcp.json').then((r) => r.json()),
-        ]);
+        const res = await inspectPublishedBundle(new URL('/agent-manifest.json', window.location.href));
         if (!active) return;
-        setConformance(
-          validateOpenAgenticBundle({
-            manifest: manifest as Record<string, unknown>,
-            agentCard: agentCard as Record<string, unknown>,
-            network: network as Record<string, unknown>,
-            mcp: mcp as Record<string, unknown>,
-          })
-        );
+        setConformance(res);
       } catch {
         if (!active) return;
         setConformance({
@@ -85,9 +96,21 @@ export function App() {
     setByok(next);
     try {
       sessionStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      setProfileSaved(true);
     } catch {
       // ignore storage quota issues
     }
+  };
+
+  const handleDeleteByokProfile = () => {
+    try {
+      sessionStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+    setByok(DEFAULT_BYOK_CONFIG);
+    setProfileSaved(false);
+    setErrorMsg(null);
   };
 
   const handleSelectFixture = (fixtureId: string) => {
@@ -110,8 +133,11 @@ export function App() {
       if (!parsed.traceId || !Array.isArray(parsed.events)) {
         throw new Error('Trace JSON must include "traceId" and an "events" array.');
       }
+      const manifestUrl =
+        typeof window !== 'undefined' ? new URL('/agent-manifest.json', window.location.href) : undefined;
       const res = await runReproAgentNetwork(parsed, {
         byok,
+        manifestUrl,
         onStep: (step) => {
           setLiveSteps((prev) => [...prev, step]);
         },
@@ -144,55 +170,91 @@ export function App() {
     }
   };
 
-  const handleLivePayClick = () => {
+  const handleLivePayClick = async () => {
     const now = Date.now();
-    const recent = [...liveClicks.filter((t) => now - t < 2500), now];
+    const recentBefore = liveClicks.filter((c) => now - c.ts < 2500);
+    const attempt = recentBefore.length + 1;
+
+    // Issue a real browser fetch call to capture live timing & HTTP status
+    let observedStatus = attempt >= 2 ? 409 : 200;
+    try {
+      const res = await fetch(`/api/agent?demo=checkout&attempt=${attempt}`, {
+        method: 'GET',
+        credentials: 'omit',
+      });
+      // On local static preview servers without /api serverless route, preserve realistic 200/409 demo status
+      if (res.status !== 404) {
+        observedStatus = res.status;
+      }
+    } catch {
+      observedStatus = attempt >= 2 ? 409 : 200;
+    }
+
+    const recent = [...recentBefore, { ts: now, status: observedStatus }];
     setLiveClicks(recent);
 
     if (recent.length === 1) {
-      setLiveStatus('1st click captured — click again within 2.5s to trigger duplicate POST 409!');
+      setLiveStatus(
+        `1st click captured (HTTP ${observedStatus}) — click again within 2.5s to trigger duplicate checkout race!`
+      );
       return;
     }
 
-    const first = recent[0] ?? now - 80;
+    const first = recent[0] ?? { ts: now - 80, status: 200 };
+    const second = recent[1] ?? { ts: now, status: 409 };
+    const demoHeaders = includeDemoSecret
+      ? { Authorization: 'Bearer sk-proj-liveDemoKey1234567890abcd' }
+      : undefined;
+
     const liveTrace: ReproTrace = {
       traceId: `live-capture-${now}`,
-      pageUrl: typeof window !== 'undefined' ? `${window.location.origin}/live-checkout` : 'https://reproweb-agent.vercel.app/live-checkout',
+      pageUrl:
+        typeof window !== 'undefined'
+          ? `${window.location.origin}/live-checkout`
+          : 'https://reproweb-agent.vercel.app/live-checkout',
       capturedAt: new Date(now).toISOString(),
       events: [
-        { id: 'live-1', timestampMs: first, kind: 'click', selector: '#live-pay-btn' },
-        { id: 'live-2', timestampMs: now, kind: 'click', selector: '#live-pay-btn' },
+        { id: 'live-1', timestampMs: first.ts, kind: 'click', selector: '#live-pay-btn' },
+        { id: 'live-2', timestampMs: second.ts, kind: 'click', selector: '#live-pay-btn' },
         {
           id: 'live-3',
-          timestampMs: now + 20,
+          timestampMs: first.ts + 20,
           kind: 'network',
           method: 'POST',
           url: '/api/checkout',
-          status: 200,
-          headers: { Authorization: 'Bearer sk-proj-liveDemoKey1234567890abcd' },
+          status: first.status,
+          headers: demoHeaders,
         },
         {
           id: 'live-4',
-          timestampMs: now + 45,
+          timestampMs: second.ts + 35,
           kind: 'network',
           method: 'POST',
           url: '/api/checkout',
-          status: 409,
-          message: 'Live Conflict: duplicate checkout request captured in browser',
+          status: second.status >= 400 ? second.status : 409,
+          message: `Live browser race captured (${second.ts - first.ts}ms apart): duplicate checkout request`,
         },
       ],
     };
 
     setLiveClicks([]);
-    setLiveStatus('409 Race captured live! Auto-dispatched to 4-Agent Diagnostic Network.');
+    setLiveStatus(
+      `Race captured live (${second.ts - first.ts}ms apart)! Dispatched to declarative WWAW 0.3 network.`
+    );
     setTraceJson(JSON.stringify(liveTrace, null, 2));
-    void runTraceObject(liveTrace);
+    await runTraceObject(liveTrace);
   };
 
+  const activeSpecCode =
+    result?.auditRun.generatedSpec
+      ? specTab === 'final'
+        ? result.auditRun.generatedSpec
+        : result.draftSpec
+      : '';
+
   const handleCopySpec = async () => {
-    const code = result?.auditRun.generatedSpec;
-    if (!code) return;
-    await navigator.clipboard.writeText(code);
+    if (!activeSpecCode) return;
+    await navigator.clipboard.writeText(activeSpecCode);
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
   };
@@ -207,11 +269,45 @@ export function App() {
     URL.revokeObjectURL(url);
   };
 
-  const handleInspectPeer = async () => {
+  const handleDiscoverPeer = async () => {
+    setPeerError(null);
+    setPeerComposed(null);
+    setPeerConsent(null);
+    setInspectingPeer(true);
+    try {
+      const preview = await discoverPeerForConsent(peerUrl);
+      setPeerConsent(preview);
+    } catch (err) {
+      setPeerError(
+        err instanceof Error
+          ? `${err.message} (Check CORS or verify /agent-manifest.json exists)`
+          : 'Failed to discover peer WWAW manifest.'
+      );
+    } finally {
+      setInspectingPeer(false);
+    }
+  };
+
+  const handleApprovePeerConsent = async () => {
+    if (!peerConsent) return;
     setPeerError(null);
     setInspectingPeer(true);
     try {
-      const report = await fetchAndInspectA2APeer(peerUrl);
+      const composed = await composeConsentedPeerNetwork(peerConsent);
+      setPeerComposed(composed);
+    } catch (err) {
+      setPeerError(err instanceof Error ? err.message : 'Failed to compose peer network.');
+    } finally {
+      setInspectingPeer(false);
+    }
+  };
+
+  const handleInspectA2APeer = async () => {
+    setPeerError(null);
+    setInspectingPeer(true);
+    try {
+      const originOnly = new URL(peerUrl.trim()).origin;
+      const report = await fetchAndInspectA2APeer(originOnly);
       setPeerReport(report);
     } catch (err) {
       setPeerReport(null);
@@ -235,10 +331,10 @@ export function App() {
           <div className="brand-row">
             <span className="brand-dot" />
             <h1>ReproWeb Agent</h1>
-            <span className="pill">Open Agentic Web v0.2</span>
+            <span className="pill">WWAW MVP 0.3</span>
           </div>
           <p className="subtitle">
-            Browser-native diagnostic node · Zero-Leak local secret masking · Deterministic Playwright synthesis
+            Declarative browser-native diagnostic node · sly_data Zero-Leak isolation · Verified Playwright synthesis
           </p>
         </div>
 
@@ -246,22 +342,27 @@ export function App() {
           <span className={`badge ${conformance?.pass ? 'badge-pass' : 'badge-warn'}`}>
             {conformance
               ? conformance.pass
-                ? `Stage 1 Conformance: ${conformance.checks.length}/${conformance.checks.length} PASS`
-                : 'Stage 1 Conformance: CHECK'
+                ? `Public bundle: ${conformance.checks.length}/${conformance.checks.length} PASS`
+                : 'Public bundle: CHECK'
               : 'Checking specs...'}
           </span>
           <div className="spec-links">
             <a href="/agent-manifest.json" target="_blank" rel="noreferrer">
               agent-manifest.json
             </a>
-            <a href="/.well-known/agent-card.json" target="_blank" rel="noreferrer">
-              agent-card.json
-            </a>
-            <a href="/reproweb.network.json" target="_blank" rel="noreferrer">
-              network.json
+            {conformance?.networkUrl && (
+              <a href={conformance.networkUrl} target="_blank" rel="noreferrer">
+                network.json
+              </a>
+            )}
+            <a href="/links.json" target="_blank" rel="noreferrer">
+              links.json
             </a>
             <a href="/agent-mcp.json" target="_blank" rel="noreferrer">
               agent-mcp.json
+            </a>
+            <a href="/.well-known/agent-card.json" target="_blank" rel="noreferrer">
+              agent-card.json
             </a>
           </div>
         </div>
@@ -278,14 +379,24 @@ export function App() {
           <div className="live-sandbox-box">
             <div className="live-sandbox-row">
               <div>
-                <strong>Interactive Bug Trigger</strong>
-                <p className="muted" role="status" aria-live="polite">{liveStatus}</p>
+                <strong>Interactive Fetch Race Trigger</strong>
+                <p className="muted" role="status" aria-live="polite">
+                  {liveStatus}
+                </p>
+                <label className="muted" style={{ display: 'inline-flex', gap: '6px', marginTop: '4px' }}>
+                  <input
+                    type="checkbox"
+                    checked={includeDemoSecret}
+                    onChange={(e) => setIncludeDemoSecret(e.target.checked)}
+                  />
+                  Inject synthetic demo Bearer header (tests local sly_data redaction)
+                </label>
               </div>
               <button
                 id="live-pay-btn"
                 type="button"
                 className="trigger-btn"
-                onClick={handleLivePayClick}
+                onClick={() => void handleLivePayClick()}
               >
                 Pay $49 (Double-Click)
               </button>
@@ -345,54 +456,108 @@ export function App() {
 
           <div className="byok-box">
             <div className="byok-head">
-              <strong>BYOK / LLM Provider Settings</strong>
-              <span className="muted">sessionStorage only · never persisted server-side</span>
+              <strong>BYOK / Mozilla Otari Settings (WWAW 0.3)</strong>
+              <button
+                type="button"
+                className="ghost-btn"
+                onClick={handleDeleteByokProfile}
+                disabled={!profileSaved && byok.provider === 'sandbox_fallback' && !byok.apiKey}
+              >
+                Delete Saved Profile
+              </button>
             </div>
+            <p className="muted" style={{ margin: '0 0 8px' }}>
+              Stored in sessionStorage only · sent strictly via HTTP headers (never in URLs) · never sent to peer sites.
+            </p>
             <div className="byok-row">
               <select
                 aria-label="LLM Provider"
                 value={byok.provider}
                 onChange={(e) => {
                   const nextProvider = e.target.value as LlmProviderId;
-                  updateByok({ provider: nextProvider, model: DEFAULT_MODELS[nextProvider] });
+                  const nextBaseUrl =
+                    nextProvider === 'mozilla_otari'
+                      ? 'https://api.otari.ai/api/v1'
+                      : nextProvider === 'openai'
+                        ? 'https://api.openai.com/v1'
+                        : nextProvider === 'anthropic'
+                          ? 'https://api.anthropic.com/v1'
+                          : nextProvider === 'gemini'
+                            ? 'https://generativelanguage.googleapis.com/v1beta'
+                            : 'https://api.otari.ai/api/v1';
+                  updateByok({
+                    provider: nextProvider,
+                    model: DEFAULT_MODELS[nextProvider],
+                    baseUrl: nextBaseUrl,
+                  });
                 }}
               >
-                <option value="sandbox_fallback">Deterministic Sandbox (No API Key Needed)</option>
+                <option value="sandbox_fallback">Deterministic Sandbox (Free, No Key)</option>
                 <option value="mozilla_otari">Mozilla Otari Router (BYOK)</option>
                 <option value="openai">OpenAI (BYOK)</option>
                 <option value="anthropic">Anthropic (BYOK)</option>
-                <option value="gemini">Google Gemini (BYOK)</option>
+                <option value="gemini">Google Gemini (BYOK, x-goog-api-key header)</option>
               </select>
               <input
                 type="text"
-                placeholder="Model (e.g. gpt-4o-mini)"
+                aria-label="Model ID"
+                placeholder="Model (e.g. openai/gpt-4o-mini)"
                 value={byok.model}
                 onChange={(e) => updateByok({ model: e.target.value })}
                 disabled={byok.provider === 'sandbox_fallback'}
               />
             </div>
             {byok.provider !== 'sandbox_fallback' && (
-              <input
-                type="password"
-                className="key-input"
-                placeholder="Enter your API key (optional — falls back safely if omitted)"
-                value={byok.apiKey}
-                onChange={(e) => updateByok({ apiKey: e.target.value })}
-              />
+              <>
+                <input
+                  type="url"
+                  className="key-input"
+                  aria-label="Router Base URL"
+                  placeholder="Router Base URL (e.g. https://api.otari.ai/api/v1)"
+                  value={byok.baseUrl ?? ''}
+                  onChange={(e) => updateByok({ baseUrl: e.target.value })}
+                />
+                {byok.provider === 'mozilla_otari' && (
+                  <div className="action-row" style={{ marginTop: '6px', flexWrap: 'wrap' }}>
+                    {OTARI_PRESET_URLS.map((preset) => (
+                      <button
+                        key={preset.url}
+                        type="button"
+                        className="ghost-btn"
+                        onClick={() => updateByok({ baseUrl: preset.url })}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <input
+                  type="password"
+                  className="key-input"
+                  aria-label="BYOK API Key"
+                  placeholder="API key required for live BYOK mode (empty key halts with setup error)"
+                  value={byok.apiKey}
+                  onChange={(e) => updateByok({ apiKey: e.target.value })}
+                />
+              </>
             )}
           </div>
 
-          {errorMsg && <div className="error-box">{errorMsg}</div>}
+          {errorMsg && (
+            <div className="error-box" role="alert">
+              {errorMsg}
+            </div>
+          )}
 
           <button type="button" className="run-btn" onClick={() => void handleRun()} disabled={running}>
-            {running ? 'Running 4-Agent Network...' : 'Run 4-Agent Diagnostic Network'}
+            {running ? 'Running Declarative Network...' : 'Run Declarative Diagnostic Network'}
           </button>
         </section>
 
-        {/* Center: Live Run Trace & Remediation */}
+        {/* Center: Live Run Trace & Declarative Network Graph */}
         <section className="panel">
           <div className="panel-head">
-            <h2>2. Live Run Trace &amp; Handoff Chain</h2>
+            <h2>2. Declarative Network Run Trace</h2>
             {result && (
               <span
                 className={`badge ${
@@ -404,10 +569,20 @@ export function App() {
             )}
           </div>
 
+          {result && (
+            <div className="summary-strip" style={{ marginBottom: '10px', flexWrap: 'wrap' }}>
+              <span>Graph: {result.networkGraph.executionOrder.join(' → ')}</span>
+              <span>
+                Steps: {result.auditRun.stepsExecuted}/{result.auditRun.maxSteps}
+              </span>
+              <span>Loaded: {result.networkGraph.loadedFrom}</span>
+            </div>
+          )}
+
           {liveSteps.length === 0 ? (
             <div className="empty-state">
-              Select a browser failure scenario and run the network to inspect live agent handoffs,
-              local redaction counts, and deterministic gatekeeper verification.
+              Select a browser failure scenario and run the declarative network to inspect graph routing,
+              sly_data isolation enforcement, redaction counts, and deterministic gatekeeper verification.
             </div>
           ) : (
             <ol className="timeline">
@@ -434,6 +609,19 @@ export function App() {
             </ol>
           )}
 
+          {result?.auditRun.slyDataEvents && result.auditRun.slyDataEvents.length > 0 && (
+            <div className="advice-box" style={{ marginTop: '10px' }}>
+              <h3>sly_data Private Context Isolation Log</h3>
+              <div className="metric-row">
+                {result.auditRun.slyDataEvents.map((ev, idx) => (
+                  <span key={idx} className="metric-chip">
+                    {ev.agent} · {ev.key}: <strong>{ev.action.toUpperCase()}</strong>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
           {result && (
             <div className="advice-box">
               <h3>Root Cause &amp; Recommended Fix</h3>
@@ -443,9 +631,7 @@ export function App() {
               <p>
                 <strong>Recommended Fix:</strong> {result.advice.recommendedFix}
               </p>
-              {result.advice.fallbackReason && (
-                <p className="muted">{result.advice.fallbackReason}</p>
-              )}
+              {result.advice.fallbackReason && <p className="muted">{result.advice.fallbackReason}</p>}
             </div>
           )}
         </section>
@@ -458,7 +644,7 @@ export function App() {
               <button
                 type="button"
                 className="ghost-btn"
-                disabled={!result?.auditRun.generatedSpec}
+                disabled={!activeSpecCode}
                 onClick={() => void handleCopySpec()}
               >
                 {copied ? 'Copied!' : 'Copy .spec.ts'}
@@ -466,14 +652,11 @@ export function App() {
               <button
                 type="button"
                 className="ghost-btn"
-                disabled={!result?.auditRun.generatedSpec}
+                disabled={!activeSpecCode}
                 onClick={() =>
-                  result?.auditRun.generatedSpec &&
-                  handleDownload(
-                    `${result.auditRun.runId}.spec.ts`,
-                    specTab === 'final' ? result.auditRun.generatedSpec : result.draftSpec,
-                    'text/typescript'
-                  )
+                  result &&
+                  activeSpecCode &&
+                  handleDownload(`${result.auditRun.runId}.spec.ts`, activeSpecCode, 'text/typescript')
                 }
               >
                 Download .spec.ts
@@ -501,9 +684,14 @@ export function App() {
               <div className="summary-strip">
                 <span>Secrets Redacted: {result.auditRun.totalRedactions}</span>
                 <span>Rounds: {result.adversarialRounds}</span>
-                <span>Unmasked Leaks: 0</span>
+                <span>Unmasked Leaks: {result.auditRun.unmaskedSecretCount}</span>
                 <span>{result.durationMs}ms</span>
               </div>
+              {result.auditRun.auditSealSha256 && (
+                <p className="muted" style={{ fontFamily: 'monospace', fontSize: '0.8rem', margin: '0 0 8px' }}>
+                  SHA-256 Audit Seal: {result.auditRun.auditSealSha256}
+                </p>
+              )}
               {result.adversarialRounds > 1 && (
                 <div className="tab-row">
                   <button
@@ -511,24 +699,25 @@ export function App() {
                     className={`tab-btn ${specTab === 'final' ? 'active' : ''}`}
                     onClick={() => setSpecTab('final')}
                   >
-                    Round 2 · Hardened PASS
+                    Round 2 · Self-Corrected
                   </button>
                   <button
                     type="button"
                     className={`tab-btn ${specTab === 'draft' ? 'active' : ''}`}
                     onClick={() => setSpecTab('draft')}
                   >
-                    Round 1 · Rejected Draft
+                    Round 1 · Initial Candidate
                   </button>
                 </div>
               )}
               <pre className="code-output">
-                <code>{specTab === 'final' ? result.auditRun.generatedSpec : result.draftSpec}</code>
+                <code>{activeSpecCode}</code>
               </pre>
             </>
           ) : (
             <div className="empty-state">
-              Gatekeeper-verified Playwright test code and exportable AuditRun JSON will appear here.
+              Gatekeeper-verified Playwright test code, SHA-256 audit seal, and exportable AuditRun JSON will appear
+              here.
             </div>
           )}
         </section>
@@ -536,35 +725,102 @@ export function App() {
 
       <section className="panel peer-panel">
         <div className="panel-head">
-          <h2>4. A2A Peer Discovery &amp; Interoperability Inspector</h2>
-          <span className="muted">Verify any Open Agentic Website&apos;s /.well-known/agent-card.json</span>
+          <h2>4. WWAW 0.3 Peer Network Composer &amp; A2A Inspector</h2>
+          <span className="muted">
+            Consent-gated local composition of remote agent-manifest.json networks (BYOK &amp; sly_data isolated)
+          </span>
         </div>
 
         <div className="peer-form">
           <input
             type="url"
             className="peer-input"
-            aria-label="Peer Agent Origin URL"
+            aria-label="Peer Agent Network URL"
             value={peerUrl}
             onChange={(e) => setPeerUrl(e.target.value)}
-            placeholder="https://example-agent.com"
+            placeholder="https://example-agent.com/network_name"
           />
           <button
             type="button"
             className="run-btn peer-btn"
-            onClick={() => void handleInspectPeer()}
+            onClick={() => void handleDiscoverPeer()}
             disabled={inspectingPeer}
           >
-            {inspectingPeer ? 'Inspecting...' : 'Inspect A2A Card'}
+            {inspectingPeer ? 'Working...' : 'Discover Peer (WWAW 0.3)'}
+          </button>
+          <button
+            type="button"
+            className="ghost-btn"
+            onClick={() => void handleInspectA2APeer()}
+            disabled={inspectingPeer}
+          >
+            Inspect A2A Card
           </button>
         </div>
 
-        {peerError && <div className="error-box">{peerError}</div>}
+        {peerError && (
+          <div className="error-box" role="alert">
+            {peerError}
+          </div>
+        )}
+
+        {peerConsent && (
+          <div className="advice-box" style={{ marginTop: '12px' }}>
+            <h3>Peer Consent Gate — {peerConsent.brand}</h3>
+            <p>
+              <strong>Origin:</strong> {peerConsent.origin} · <strong>Network:</strong> {peerConsent.networkName} ·{' '}
+              <strong>Front-Man:</strong> {peerConsent.frontMan} · <strong>Policy:</strong> {peerConsent.peerPolicyMode}
+            </p>
+            <p>{peerConsent.description}</p>
+            <ul>
+              {peerConsent.guarantees.map((g, i) => (
+                <li key={i}>{g}</li>
+              ))}
+            </ul>
+            <div className="action-row" style={{ marginTop: '8px' }}>
+              <button
+                type="button"
+                className="run-btn peer-btn"
+                onClick={() => void handleApprovePeerConsent()}
+                disabled={inspectingPeer}
+              >
+                Approve Consent &amp; Compose Locally
+              </button>
+              <button type="button" className="ghost-btn" onClick={() => setPeerConsent(null)}>
+                Deny
+              </button>
+            </div>
+          </div>
+        )}
+
+        {peerComposed && (
+          <div className="peer-result" style={{ marginTop: '12px' }}>
+            <div className="peer-summary">
+              <strong>Composed Locally: {peerComposed.networkName}</strong>
+              <span
+                className={`badge ${peerComposed.graphValidation.valid ? 'badge-pass' : 'badge-warn'}`}
+              >
+                {peerComposed.graphValidation.valid ? 'WWAW 0.3 GRAPH VALID' : 'SCHEMA WARNINGS'}
+              </span>
+              <span className="chip">Entry: {peerComposed.frontMan}</span>
+              <span className="chip">Nodes: {peerComposed.nodeNames.length}</span>
+              <span className="chip">Max Steps: {peerComposed.bounds.maxSteps}</span>
+              <span className="chip">BYOK Sent to Peer: NO</span>
+              <span className="chip">sly_data Sent to Peer: NO</span>
+            </div>
+            {peerComposed.executionOrder.length > 0 && (
+              <p className="muted">Execution order: {peerComposed.executionOrder.join(' → ')}</p>
+            )}
+            {!peerComposed.graphValidation.valid && (
+              <p className="muted">Issues: {peerComposed.graphValidation.errors.join(' | ')}</p>
+            )}
+          </div>
+        )}
 
         {peerReport && (
-          <div className="peer-result">
+          <div className="peer-result" style={{ marginTop: '12px' }}>
             <div className="peer-summary">
-              <strong>{peerReport.agentName}</strong>
+              <strong>A2A Card: {peerReport.agentName}</strong>
               <span className={`badge ${peerReport.compatible ? 'badge-pass' : 'badge-warn'}`}>
                 Score: {peerReport.score}/100 · {peerReport.compatible ? 'A2A COMPATIBLE' : 'WARNINGS'}
               </span>

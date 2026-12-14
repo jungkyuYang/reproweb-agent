@@ -58,23 +58,29 @@ describe('ReproSnap v0.3.3 -> ReproWeb Agent MCP Interoperability', () => {
       jsonrpc: string;
       id: string;
       result: {
-        adversarialRounds: number;
-        auditRun: {
-          verdict: string;
-          totalRedactions: number;
-          auditSealSha256: string;
-          generatedSpec: string;
+        isError: boolean;
+        content: Array<{ type: string; text: string }>;
+        structuredContent: {
+          adversarialRounds: number;
+          auditRun: {
+            verdict: string;
+            totalRedactions: number;
+            auditSealSha256: string;
+            generatedSpec: string;
+          };
         };
       };
     };
 
     expect(data.jsonrpc).toBe('2.0');
     expect(data.id).toBe('reprosnap-interop-1');
-    expect(data.result.auditRun.verdict).toBe('APPROVED_CHECKPOINT');
-    expect(data.result.auditRun.auditSealSha256).toMatch(/^[a-f0-9]{64}$/);
-    expect(data.result.auditRun.totalRedactions).toBeGreaterThanOrEqual(2);
+    expect(data.result.isError).toBe(false);
+    expect(data.result.content[0]?.type).toBe('text');
+    expect(data.result.structuredContent.auditRun.verdict).toBe('APPROVED_CHECKPOINT');
+    expect(data.result.structuredContent.auditRun.auditSealSha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(data.result.structuredContent.auditRun.totalRedactions).toBeGreaterThanOrEqual(2);
 
-    const spec = data.result.auditRun.generatedSpec;
+    const spec = data.result.structuredContent.auditRun.generatedSpec;
     expect(spec).toContain('import { test, expect } from');
     expect(spec).toContain('apply-coupon');
     expect(spec).toContain('pay-submit');

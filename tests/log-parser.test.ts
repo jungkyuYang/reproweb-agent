@@ -39,17 +39,20 @@ describe('parseRawBugLogToTrace & dynamic POST /api/agent diagnosis', () => {
     expect(trace.events.some((e) => e.kind === 'console_error' && e.message?.includes('TypeError'))).toBe(true);
   });
 
-  it('synthesizes a tailored Playwright spec and redacts secrets when POST /api/agent receives raw errorLog', async () => {
+  it('synthesizes a tailored Playwright spec and redacts secrets when POST /api/agent receives raw errorLog via MCP tools/call', async () => {
     const { statusCode, body } = await invokeHandler({
       method: 'POST',
       body: {
         jsonrpc: '2.0',
         id: 42,
-        method: 'reproweb/diagnose',
+        method: 'tools/call',
         params: {
-          url: 'https://billing.acme.test/invoices',
-          errorLog:
-            'Click #pay-now caused POST /api/charge 500 with Authorization Bearer sk-proj-99887766554433221100aabb',
+          name: 'diagnose_and_synthesize_repro',
+          arguments: {
+            url: 'https://billing.acme.test/invoices',
+            errorLog:
+              'Click #pay-now caused POST /api/charge 500 with Authorization Bearer sk-proj-99887766554433221100aabb',
+          },
         },
       },
     });
@@ -57,15 +60,19 @@ describe('parseRawBugLogToTrace & dynamic POST /api/agent diagnosis', () => {
     const rpc = body as {
       jsonrpc: string;
       id: number;
-      result: { adversarialRounds: number; auditRun: { totalRedactions: number; generatedSpec: string } };
+      result: {
+        isError: boolean;
+        structuredContent: { adversarialRounds: number; auditRun: { totalRedactions: number; generatedSpec: string } };
+      };
     };
     expect(rpc.jsonrpc).toBe('2.0');
     expect(rpc.id).toBe(42);
-    expect(rpc.result.adversarialRounds).toBe(2);
-    expect(rpc.result.auditRun.totalRedactions).toBeGreaterThanOrEqual(1);
-    expect(rpc.result.auditRun.generatedSpec).toContain('https://billing.acme.test/invoices');
-    expect(rpc.result.auditRun.generatedSpec).toContain('#pay-now');
-    expect(rpc.result.auditRun.generatedSpec).toContain('failedResponses');
-    expect(rpc.result.auditRun.generatedSpec).not.toContain('sk-proj-99887766554433221100aabb');
+    expect(rpc.result.isError).toBe(false);
+    expect(rpc.result.structuredContent.adversarialRounds).toBe(1);
+    expect(rpc.result.structuredContent.auditRun.totalRedactions).toBeGreaterThanOrEqual(1);
+    expect(rpc.result.structuredContent.auditRun.generatedSpec).toContain('https://billing.acme.test/invoices');
+    expect(rpc.result.structuredContent.auditRun.generatedSpec).toContain('#pay-now');
+    expect(rpc.result.structuredContent.auditRun.generatedSpec).toContain('failedResponses');
+    expect(rpc.result.structuredContent.auditRun.generatedSpec).not.toContain('sk-proj-99887766554433221100aabb');
   });
 });

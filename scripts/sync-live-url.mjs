@@ -16,16 +16,29 @@ const domain = parsed.host;
 if (!verifyOnly) {
   const manifestPath = resolve(process.cwd(), 'public/agent-manifest.json');
   const cardPath = resolve(process.cwd(), 'public/.well-known/agent-card.json');
+  const linksPath = resolve(process.cwd(), 'public/links.json');
 
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
   manifest.domain = domain;
+  if (Array.isArray(manifest.linking?.exports) && manifest.linking.exports[0]) {
+    const netName = manifest.linking.exports[0].network || 'reproweb';
+    manifest.linking.exports[0].url = `${origin}/${netName}`;
+  }
   writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
 
   const card = JSON.parse(readFileSync(cardPath, 'utf8'));
   card.url = origin;
   writeFileSync(cardPath, `${JSON.stringify(card, null, 2)}\n`, 'utf8');
 
-  console.log(`[SYNC] Updated domain=${domain}, url=${origin}`);
+  const links = JSON.parse(readFileSync(linksPath, 'utf8'));
+  links.origin = origin;
+  if (Array.isArray(links.exports) && links.exports[0]) {
+    const netName = links.exports[0].network || 'reproweb';
+    links.exports[0].url = `${origin}/${netName}`;
+  }
+  writeFileSync(linksPath, `${JSON.stringify(links, null, 2)}\n`, 'utf8');
+
+  console.log(`[SYNC] Updated domain=${domain}, origin=${origin}, peer export=${origin}/reproweb`);
 }
 
 async function checkEndpoint(path, expectedJsonKey) {
@@ -46,15 +59,16 @@ async function checkEndpoint(path, expectedJsonKey) {
 
 const checks = await Promise.all([
   checkEndpoint('/'),
-  checkEndpoint('/agent-manifest.json', 'awp_version'),
+  checkEndpoint('/agent-manifest.json', 'networks'),
+  checkEndpoint('/links.json', 'exports'),
   checkEndpoint('/.well-known/agent-card.json', 'skills'),
   checkEndpoint('/reproweb.network.json', 'tools'),
   checkEndpoint('/agent-mcp.json', 'mcpVersion'),
 ]);
 
 if (!checks.every(Boolean)) {
-  console.error('[FAIL] One or more live conformance endpoints failed.');
+  console.error('[FAIL] One or more live WWAW MVP 0.3 conformance endpoints failed.');
   process.exit(1);
 }
 
-console.log(`[PASS] All 5 live Open Agentic Web endpoints verified on ${origin}`);
+console.log(`[PASS] All 6 live WWAW MVP 0.3 endpoints verified on ${origin}`);

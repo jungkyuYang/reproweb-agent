@@ -1,0 +1,17 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "spec_profile": "wwaw-mvp-0.3",
+  "origin": "https://reproweb-agent.vercel.app",
+  "manifest": "./agent-manifest.json",
+  "exports": [
+    {
+      "network": "reproweb",
+      "front_man": "repro_front_man",
+      "hocon": "./reproweb.network.json",
+      "url": "https://reproweb-agent.vercel.app/reproweb",
+      "aliases": ["reproweb", "repro_front_man"],
+      "description": "Zero-leak browser failure diagnosis and Playwright .spec.ts reproduction network."
+    }
+  ],
+  "imports": []
+}

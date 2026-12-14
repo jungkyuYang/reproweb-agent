@@ -2,21 +2,37 @@
   "mcpVersion": "2025-03-26",
   "server": {
     "name": "reproweb-agent-mcp",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "transport": "streamable-http",
     "endpoint": "/api/agent"
   },
   "tools": [
     {
       "name": "diagnose_and_synthesize_repro",
-      "description": "Masks secrets locally, extracts the 2.5s causal chain, and generates a gatekeeper-verified Playwright reproduction spec.",
+      "description": "Masks secrets locally, extracts the 2.5s causal chain, synthesizes a Playwright .spec.ts reproduction test, and verifies it with the deterministic gatekeeper.",
       "inputSchema": {
         "type": "object",
         "properties": {
-          "trace": { "type": "object" },
+          "trace": { "type": "object", "description": "Structured ReproSnap trace JSON." },
+          "errorLog": { "type": "string", "description": "Raw stack trace or network error log to auto-parse." },
+          "url": { "type": "string", "description": "Optional fallback page URL when parsing raw error logs." },
           "windowMs": { "type": "number", "default": 2500 }
+        }
+      }
+    },
+    {
+      "name": "validate_wwaw_manifest",
+      "description": "Validates an Open Agentic Web (WWAW MVP 0.3) bundle (agent-manifest.json, .network.json graph & sly_data policy, links.json, agent-mcp.json, agent-card.json).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "manifest": { "type": "object" },
+          "network": { "type": "object" },
+          "links": { "type": "object" },
+          "agentCard": { "type": "object" },
+          "mcp": { "type": "object" }
         },
-        "required": ["trace"]
+        "required": ["manifest", "network"]
       }
     }
   ]

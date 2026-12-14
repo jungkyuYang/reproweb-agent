@@ -27,7 +27,7 @@ function createMockRes() {
   return { res, getStatus: () => statusCode, getBody: () => body, getHeaders: () => headers, isEnded: () => ended };
 }
 
-describe('/api/agent MCP & A2A Serverless Endpoint', () => {
+describe('/api/agent Real MCP 2025-03-26 Streamable HTTP & REST Endpoint', () => {
   it('returns discovery metadata and CORS headers on GET', async () => {
     const mock = createMockRes();
     await handler({ method: 'GET' }, mock.res);
@@ -37,9 +37,42 @@ describe('/api/agent MCP & A2A Serverless Endpoint', () => {
     const data = mock.getBody() as Record<string, unknown>;
     expect(data.status).toBe('ok');
     expect(data.agent).toBe('ReproWeb Agent');
+    expect(String(data.protocol)).toContain('WWAW MVP 0.3');
   });
 
-  it('executes JSON-RPC 2.0 MCP call and returns adversarial Round 2 APPROVED_CHECKPOINT', async () => {
+  it('handles MCP initialize, notifications/initialized, and tools/list per MCP 2025-03-26', async () => {
+    const initMock = createMockRes();
+    await handler(
+      { method: 'POST', body: { jsonrpc: '2.0', id: 1, method: 'initialize', params: {} } },
+      initMock.res
+    );
+    expect(initMock.getStatus()).toBe(200);
+    const initData = initMock.getBody() as { result: { protocolVersion: string; serverInfo: { name: string } } };
+    expect(initData.result.protocolVersion).toBe('2025-03-26');
+    expect(initData.result.serverInfo.name).toBe('reproweb-agent-mcp');
+
+    const notifyMock = createMockRes();
+    await handler(
+      { method: 'POST', body: { jsonrpc: '2.0', method: 'notifications/initialized' } },
+      notifyMock.res
+    );
+    expect(notifyMock.getStatus()).toBe(202);
+    expect(notifyMock.isEnded()).toBe(true);
+
+    const listMock = createMockRes();
+    await handler(
+      { method: 'POST', body: { jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} } },
+      listMock.res
+    );
+    expect(listMock.getStatus()).toBe(200);
+    const listData = listMock.getBody() as { result: { tools: Array<{ name: string }> } };
+    expect(listData.result.tools.map((t) => t.name)).toEqual([
+      'diagnose_and_synthesize_repro',
+      'validate_wwaw_manifest',
+    ]);
+  });
+
+  it('executes JSON-RPC 2.0 MCP tools/call with shared src/core/* pipeline and returns standard MCP content + SHA-256 seal', async () => {
     const mock = createMockRes();
     const trace = SAMPLE_TRACE_FIXTURES[0]?.trace;
     await handler(
@@ -62,13 +95,32 @@ describe('/api/agent MCP & A2A Serverless Endpoint', () => {
     const data = mock.getBody() as {
       jsonrpc: string;
       id: string;
-      result: { adversarialRounds: number; auditRun: { verdict: string; totalRedactions: number } };
+      result: {
+        content: Array<{ type: string; text: string }>;
+        structuredContent: {
+          auditRun: { verdict: string; totalRedactions: number; auditSealSha256: string; generatedSpec: string };
+        };
+        isError: boolean;
+      };
     };
     expect(data.jsonrpc).toBe('2.0');
     expect(data.id).toBe('req-42');
-    expect(data.result.adversarialRounds).toBe(2);
-    expect(data.result.auditRun.verdict).toBe('APPROVED_CHECKPOINT');
-    expect(data.result.auditRun.totalRedactions).toBeGreaterThanOrEqual(4);
+    expect(data.result.isError).toBe(false);
+    expect(data.result.content[0]?.type).toBe('text');
+    expect(data.result.structuredContent.auditRun.verdict).toBe('APPROVED_CHECKPOINT');
+    expect(data.result.structuredContent.auditRun.totalRedactions).toBeGreaterThanOrEqual(4);
+    expect(data.result.structuredContent.auditRun.auditSealSha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(data.result.structuredContent.auditRun.generatedSpec).toContain('expect(observedCalls).toBe(1);');
+  });
+
+  it('returns JSON-RPC -32601 error on unknown MCP method or unknown tool', async () => {
+    const mock = createMockRes();
+    await handler(
+      { method: 'POST', body: { jsonrpc: '2.0', id: 9, method: 'unknown/method' } },
+      mock.res
+    );
+    const data = mock.getBody() as { error: { code: number } };
+    expect(data.error.code).toBe(-32601);
   });
 
   it('sets security headers and rejects unsupported methods (405) and malformed JSON (400)', async () => {
