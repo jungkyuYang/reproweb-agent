@@ -582,6 +582,7 @@ body {
   }
 
   .peer-input {
+    flex: 1 1 100%;
     min-width: 0;
     width: 100%;
   }
@@ -592,6 +593,66 @@ body {
   .tab-btn {
     min-height: 44px;
   }
+}
+
+/* Interactive WWAW 0.3 Topology Visualizer & Security States */
+.topology-box {
+  background: #080d17;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.topology-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.8rem;
+}
+
+.topology-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 8px;
+  background: #060a12;
+  border: 1px solid rgba(56, 189, 248, 0.14);
+}
+
+.topo-node:hover rect {
+  filter: brightness(1.12);
+}
+
+.topology-inspector {
+  background: var(--panel-alt);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 0.78rem;
+}
+
+.topology-inspector-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.advice-box-danger {
+  background: rgba(239, 68, 68, 0.08);
+  border-color: rgba(239, 68, 68, 0.4);
+}
+
+.btn-danger-active {
+  border-color: rgba(239, 68, 68, 0.6);
+  color: #fca5a5;
+  background: rgba(239, 68, 68, 0.14);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -13,5 +13,15 @@
       "description": "Zero-leak browser failure diagnosis and Playwright .spec.ts reproduction network."
     }
   ],
-  "imports": []
+  "imports": [
+    {
+      "network": "remediation_advisor",
+      "front_man": "patch_architect",
+      "manifest": "./peers/remediation-advisor/agent-manifest.json",
+      "url": "https://reproweb-agent.vercel.app/peers/remediation-advisor/agent-manifest.json",
+      "consent_required": true,
+      "sly_data_forwarded": false,
+      "description": "Optional federated specialist peer for idempotency-key and OWASP header remediation patches."
+    }
+  ]
 }

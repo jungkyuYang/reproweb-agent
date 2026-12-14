@@ -47,10 +47,17 @@ test('WWAW 0.3 live conformance, declarative network run with sly_data & SHA-256
   await livePayBtn.click();
 
   await expect(page.getByText('APPROVED_CHECKPOINT')).toBeVisible();
+  await expect(page.getByText('Live WWAW 0.3 Network Topology')).toBeVisible();
   await expect(page.getByText('LOAD_GRAPH_AND_INGEST')).toBeVisible();
   await expect(page.getByText('Unmasked Leaks: 0')).toBeVisible();
   await expect(page.getByText(/SHA-256 Audit Seal: [a-f0-9]{64}/)).toBeVisible();
   await expect(page.locator('pre.code-output')).toContainText('expect(observedCalls).toBe(1);');
+
+  // 2b. Verify interactive 1-line cryptographic tamper proof & authentic restoration
+  await page.getByRole('button', { name: 'Simulate 1-Line Tamper' }).click();
+  await expect(page.getByRole('alert')).toContainText('SHA-256 Audit Seal Mismatch');
+  await page.getByRole('button', { name: 'Restore Authentic Spec' }).click();
+  await expect(page.getByRole('button', { name: 'Seal Verified ✓' })).toBeVisible();
 
   // 3. Verify BYOK RFC 2119 MUST: missing key halts with setup error + profile delete works
   await page.getByLabel('LLM Provider').selectOption('mozilla_otari');
@@ -59,14 +66,23 @@ test('WWAW 0.3 live conformance, declarative network run with sly_data & SHA-256
   await page.getByRole('button', { name: 'Delete Saved Profile' }).click();
   await expect(page.getByLabel('LLM Provider')).toHaveValue('sandbox_fallback');
 
-  // 4. Verify WWAW 0.3 Consent-Gated Peer Network Composition + A2A Card inspection
+  // 4. Verify WWAW 0.3 Consent-Gated Federated Specialist Peer Composition + Hostile Peer Defense + A2A Card
   await page.getByRole('button', { name: 'Discover Peer (WWAW 0.3)' }).click();
   await expect(page.getByText('Peer Consent Gate')).toBeVisible();
+  await expect(page.getByText('Prompt Injection Scan: CLEAN')).toBeVisible();
   await page.getByRole('button', { name: 'Approve Consent & Compose Locally' }).click();
+  await expect(page.getByText('Composed Locally: remediation_advisor')).toBeVisible();
   await expect(page.getByText('WWAW 0.3 GRAPH VALID')).toBeVisible();
   await expect(page.getByText('BYOK Sent to Peer: NO')).toBeVisible();
   await expect(page.getByText('sly_data Sent to Peer: NO')).toBeVisible();
 
+  await page.getByRole('button', { name: 'Simulate Hostile Peer (Prompt Injection Defense)' }).click();
+  await expect(page.getByText(/INJECTION RISK \(\d+\)/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Blocked: High-Severity Prompt Injection' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Deny' }).click();
+
+  await page.getByRole('button', { name: 'Preset: ReproWeb Self Node' }).click();
+  await expect(page.getByText('Peer Consent Gate — ReproWeb Agent')).toBeVisible();
   await page.getByRole('button', { name: 'Inspect A2A Card' }).click();
   await expect(page.getByText('Score: 100/100 · A2A COMPATIBLE')).toBeVisible();
 

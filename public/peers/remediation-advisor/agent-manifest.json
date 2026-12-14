@@ -1,0 +1,52 @@
+{
+  "brand": "Remediation Advisor Peer",
+  "spec_profile": "wwaw-mvp-0.3",
+  "domain": "reproweb-agent.vercel.app",
+  "intent": "Independent WWAW MVP 0.3 specialist peer network that audits masked browser failure summaries for idempotency keys, race guards, and OWASP security headers without ever receiving raw_trace or caller BYOK keys.",
+  "links_url": "./links.json",
+  "networks": [
+    {
+      "name": "remediation_advisor",
+      "front_man": "patch_architect",
+      "hocon": "./remediation.network.json",
+      "description": "Specialist remediation peer for HTTP 409 checkout races, server 5xx retries, and OWASP security hardening using only sanitized causal summaries.",
+      "tags": ["wwaw-mvp-0.3", "specialist-peer", "idempotency", "owasp", "remediation"],
+      "sample_queries": [
+        "Recommend an idempotency-key and button debounce fix for a 409 duplicate checkout race.",
+        "Review response headers and retry guards for a 500 order API failure without raw credentials."
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "open",
+    "deny_origins": [],
+    "note": "Read-only federated specialist peer; executes inside caller browser with zero caller BYOK or sly_data transmission."
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "remediation_advisor",
+        "front_man": "patch_architect",
+        "aliases": ["remediation_advisor", "patch_architect"],
+        "url": "https://reproweb-agent.vercel.app/peers/remediation-advisor/agent-manifest.json"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "capabilities": {
+    "streaming": false,
+    "byok": true,
+    "sly_data_isolation": true,
+    "peer_composition": true
+  }
+}

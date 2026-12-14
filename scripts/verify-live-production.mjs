@@ -25,6 +25,8 @@ for (const [path, key] of [
   ['/reproweb.network.json', 'tools'],
   ['/agent-mcp.json', 'mcpVersion'],
   ['/.well-known/agent-card.json', 'skills'],
+  ['/peers/remediation-advisor/agent-manifest.json', 'networks'],
+  ['/peers/remediation-advisor/remediation.network.json', 'tools'],
 ]) {
   const res = await fetch(`${base}${path}`);
   const data = await res.json();

@@ -1,0 +1,17 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "spec_profile": "wwaw-mvp-0.3",
+  "origin": "https://reproweb-agent.vercel.app",
+  "manifest": "./agent-manifest.json",
+  "exports": [
+    {
+      "network": "remediation_advisor",
+      "front_man": "patch_architect",
+      "hocon": "./remediation.network.json",
+      "url": "https://reproweb-agent.vercel.app/peers/remediation-advisor/agent-manifest.json",
+      "aliases": ["remediation_advisor", "patch_architect"],
+      "description": "Federated WWAW MVP 0.3 specialist peer for idempotency and OWASP remediation patches."
+    }
+  ],
+  "imports": []
+}

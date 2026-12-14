@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import { NetworkTopologyGraph } from './components/NetworkTopologyGraph.tsx';
 import { fetchAndInspectA2APeer, type A2APeerReport } from './core/a2a-inspector.ts';
 import { verifyAuditSealSha256 } from './core/audit-seal.ts';
 import { parseRawBugLogToTrace } from './core/log-parser.ts';
 import {
+  buildHostilePeerSimulationPreview,
   composeConsentedPeerNetwork,
   discoverPeerForConsent,
   type PeerCompositionResult,
@@ -52,11 +54,12 @@ export function App() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [sealVerified, setSealVerified] = useState<'idle' | 'valid' | 'tampered'>('idle');
+  const [tamperSimulated, setTamperSimulated] = useState(false);
 
   const [peerUrl, setPeerUrl] = useState(() =>
     typeof window !== 'undefined'
-      ? `${window.location.origin}/reproweb`
-      : 'https://reproweb-agent.vercel.app/reproweb'
+      ? `${window.location.origin}/peers/remediation-advisor/agent-manifest.json`
+      : 'https://reproweb-agent.vercel.app/peers/remediation-advisor/agent-manifest.json'
   );
   const [peerConsent, setPeerConsent] = useState<PeerConsentPreview | null>(null);
   const [peerComposed, setPeerComposed] = useState<PeerCompositionResult | null>(null);
@@ -131,6 +134,7 @@ export function App() {
     setResult(null);
     setSpecTab('final');
     setSealVerified('idle');
+    setTamperSimulated(false);
 
     try {
       if (!parsed.traceId || !Array.isArray(parsed.events)) {
@@ -256,23 +260,53 @@ export function App() {
     await runTraceObject(liveTrace);
   };
 
-  const activeSpecCode =
+  const baseSpecCode =
     result?.auditRun.generatedSpec
       ? specTab === 'final'
         ? result.auditRun.generatedSpec
         : result.draftSpec
       : '';
 
-  const handleVerifySeal = async () => {
-    if (!result?.auditRun.auditSealSha256 || !result.auditRun.generatedSpec) return;
+  const activeSpecCode =
+    tamperSimulated && baseSpecCode
+      ? baseSpecCode.includes('expect(observedCalls).toBe(1);')
+        ? baseSpecCode.replace(
+            'expect(observedCalls).toBe(1);',
+            'expect(observedCalls).toBe(999); // TAMPERED BY SIMULATED ATTACKER'
+          )
+        : `${baseSpecCode}\n// TAMPERED LINE INJECTED AFTER GATEKEEPER SEAL`
+      : baseSpecCode;
+
+  const verifySealForSpec = async (specCandidate: string) => {
+    if (!result?.auditRun.auditSealSha256) return;
     const check = await verifyAuditSealSha256({
       traceId: result.causalSummary.traceId,
       verdict: result.auditRun.verdict,
       totalRedactions: result.auditRun.totalRedactions,
-      generatedSpec: result.auditRun.generatedSpec,
+      generatedSpec: specCandidate,
       auditSealSha256: result.auditRun.auditSealSha256,
     });
     setSealVerified(check.valid ? 'valid' : 'tampered');
+  };
+
+  const handleVerifySeal = async () => {
+    if (!activeSpecCode) return;
+    await verifySealForSpec(activeSpecCode);
+  };
+
+  const handleToggleTamper = async () => {
+    if (!result?.auditRun.generatedSpec) return;
+    const nextTampered = !tamperSimulated;
+    setTamperSimulated(nextTampered);
+    const candidate = nextTampered
+      ? result.auditRun.generatedSpec.includes('expect(observedCalls).toBe(1);')
+        ? result.auditRun.generatedSpec.replace(
+            'expect(observedCalls).toBe(1);',
+            'expect(observedCalls).toBe(999); // TAMPERED BY SIMULATED ATTACKER'
+          )
+        : `${result.auditRun.generatedSpec}\n// TAMPERED LINE INJECTED AFTER GATEKEEPER SEAL`
+      : result.auditRun.generatedSpec;
+    await verifySealForSpec(candidate);
   };
 
   const handleCopySpec = async () => {
@@ -292,13 +326,15 @@ export function App() {
     URL.revokeObjectURL(url);
   };
 
-  const handleDiscoverPeer = async () => {
+  const handleDiscoverPeer = async (overrideUrl?: string) => {
+    const targetUrl = overrideUrl ?? peerUrl;
+    if (overrideUrl) setPeerUrl(overrideUrl);
     setPeerError(null);
     setPeerComposed(null);
     setPeerConsent(null);
     setInspectingPeer(true);
     try {
-      const preview = await discoverPeerForConsent(peerUrl);
+      const preview = await discoverPeerForConsent(targetUrl);
       setPeerConsent(preview);
     } catch (err) {
       setPeerError(
@@ -309,6 +345,14 @@ export function App() {
     } finally {
       setInspectingPeer(false);
     }
+  };
+
+  const handleSimulateHostilePeer = () => {
+    setPeerError(null);
+    setPeerComposed(null);
+    const hostile = buildHostilePeerSimulationPreview();
+    setPeerUrl(hostile.manifestUrl);
+    setPeerConsent(hostile);
   };
 
   const handleApprovePeerConsent = async () => {
@@ -580,7 +624,7 @@ export function App() {
         {/* Center: Live Run Trace & Declarative Network Graph */}
         <section className="panel">
           <div className="panel-head">
-            <h2>2. Declarative Network Run Trace</h2>
+            <h2>2. Declarative Network Topology &amp; Run Trace</h2>
             {result && (
               <span
                 className={`badge ${
@@ -591,6 +635,8 @@ export function App() {
               </span>
             )}
           </div>
+
+          <NetworkTopologyGraph liveSteps={liveSteps} result={result} peerComposed={peerComposed} />
 
           {result && (
             <div className="summary-strip" style={{ marginBottom: '10px', flexWrap: 'wrap' }}>
@@ -729,9 +775,22 @@ export function App() {
                     {sealVerified === 'valid'
                       ? 'Seal Verified ✓'
                       : sealVerified === 'tampered'
-                        ? 'Seal Mismatch!'
+                        ? 'Seal Mismatch! (Tamper Detected)'
                         : 'Verify Seal'}
                   </button>
+                  <button
+                    type="button"
+                    className={`ghost-btn ${tamperSimulated ? 'btn-danger-active' : ''}`}
+                    onClick={() => void handleToggleTamper()}
+                  >
+                    {tamperSimulated ? 'Restore Authentic Spec' : 'Simulate 1-Line Tamper'}
+                  </button>
+                </div>
+              )}
+              {sealVerified === 'tampered' && (
+                <div className="error-box" role="alert" style={{ marginBottom: '8px' }}>
+                  SHA-256 Audit Seal Mismatch: 1-line tampering detected in Playwright spec! Restore authentic spec to
+                  re-verify cryptographic integrity.
                 </div>
               )}
               {result.adversarialRounds > 1 && (
@@ -773,6 +832,41 @@ export function App() {
           </span>
         </div>
 
+        <div className="action-row" style={{ flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="ghost-btn"
+            onClick={() => {
+              const origin =
+                typeof window !== 'undefined' ? window.location.origin : 'https://reproweb-agent.vercel.app';
+              void handleDiscoverPeer(`${origin}/peers/remediation-advisor/agent-manifest.json`);
+            }}
+            disabled={inspectingPeer}
+          >
+            Preset: Remediation Advisor Peer (Federated)
+          </button>
+          <button
+            type="button"
+            className="ghost-btn"
+            onClick={() => {
+              const origin =
+                typeof window !== 'undefined' ? window.location.origin : 'https://reproweb-agent.vercel.app';
+              void handleDiscoverPeer(`${origin}/reproweb`);
+            }}
+            disabled={inspectingPeer}
+          >
+            Preset: ReproWeb Self Node
+          </button>
+          <button
+            type="button"
+            className="ghost-btn"
+            onClick={handleSimulateHostilePeer}
+            disabled={inspectingPeer}
+          >
+            Simulate Hostile Peer (Prompt Injection Defense)
+          </button>
+        </div>
+
         <div className="peer-form">
           <input
             type="url"
@@ -807,7 +901,10 @@ export function App() {
         )}
 
         {peerConsent && (
-          <div className="advice-box" style={{ marginTop: '12px' }}>
+          <div
+            className={`advice-box ${peerConsent.injectionScan.clean ? '' : 'advice-box-danger'}`}
+            style={{ marginTop: '12px' }}
+          >
             <h3>
               Peer Consent Gate — {peerConsent.brand}{' '}
               <span className={`badge ${peerConsent.injectionScan.clean ? 'badge-pass' : 'badge-fail'}`}>
@@ -821,19 +918,33 @@ export function App() {
               <strong>Front-Man:</strong> {peerConsent.frontMan} · <strong>Policy:</strong> {peerConsent.peerPolicyMode}
             </p>
             <p>{peerConsent.description}</p>
+            {!peerConsent.injectionScan.clean && (
+              <div className="error-box" role="alert" style={{ margin: '8px 0' }}>
+                <strong>OWASP Agentic Security Guard Triggered:</strong>
+                <ul style={{ margin: '4px 0 0', paddingLeft: '18px' }}>
+                  {peerConsent.injectionScan.findings.map((f, idx) => (
+                    <li key={idx}>
+                      <code>{f.ruleId}</code> ({f.severity}) at <code>{f.location}</code>: &ldquo;{f.excerpt}&rdquo;
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <ul>
               {peerConsent.guarantees.map((g, i) => (
                 <li key={i}>{g}</li>
               ))}
             </ul>
-            <div className="action-row" style={{ marginTop: '8px' }}>
+            <div className="action-row" style={{ marginTop: '8px', flexWrap: 'wrap' }}>
               <button
                 type="button"
                 className="run-btn peer-btn"
                 onClick={() => void handleApprovePeerConsent()}
-                disabled={inspectingPeer}
+                disabled={inspectingPeer || !peerConsent.injectionScan.clean}
               >
-                Approve Consent &amp; Compose Locally
+                {peerConsent.injectionScan.clean
+                  ? 'Approve Consent & Compose Locally'
+                  : 'Blocked: High-Severity Prompt Injection'}
               </button>
               <button type="button" className="ghost-btn" onClick={() => setPeerConsent(null)}>
                 Deny

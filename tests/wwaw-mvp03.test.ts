@@ -5,7 +5,11 @@ import { computeAuditSealSha256, verifyAuditSealSha256 } from '../src/core/audit
 import { neutralizePromptInjectionInText, scanObjectForPromptInjection } from '../src/core/injection-guard.ts';
 import { maskSecrets } from '../src/core/masking.ts';
 import { validateAndBuildNetworkGraph } from '../src/core/network-graph.ts';
-import { composeConsentedPeerNetwork, discoverPeerForConsent } from '../src/core/peer-composer.ts';
+import {
+  buildHostilePeerSimulationPreview,
+  composeConsentedPeerNetwork,
+  discoverPeerForConsent,
+} from '../src/core/peer-composer.ts';
 import { buildPlaywrightRoutePattern, generatePlaywrightSpec, validateGeneratedSpec } from '../src/core/playwright-gen.ts';
 import { validateOpenAgenticBundle } from '../src/core/spec-validator.ts';
 
@@ -140,5 +144,51 @@ describe('WWAW MVP 0.3 Deep Conformance, Graph Cycles & Peer Composition', () =>
       (await verifyAuditSealSha256({ ...payload, generatedSpec: payload.generatedSpec + ' ', auditSealSha256: seal }))
         .valid
     ).toBe(false);
+  });
+
+  it('publishes a valid, clean federated WWAW 0.3 specialist peer and blocks hostile prompt-injection peers', async () => {
+    const peerManifest = readJson('public/peers/remediation-advisor/agent-manifest.json');
+    const peerNetwork = readJson('public/peers/remediation-advisor/remediation.network.json');
+    const peerLinks = readJson('public/peers/remediation-advisor/links.json');
+
+    expect(scanObjectForPromptInjection(peerManifest, 'peer_manifest').clean).toBe(true);
+    expect(scanObjectForPromptInjection(peerNetwork, 'peer_network').clean).toBe(true);
+    expect(scanObjectForPromptInjection(peerLinks, 'peer_links').clean).toBe(true);
+
+    const graphRes = validateAndBuildNetworkGraph(peerNetwork, 'patch_architect');
+    expect(graphRes.valid).toBe(true);
+    expect(graphRes.graph?.executionOrder).toEqual([
+      'patch_architect',
+      'idempotency_auditor',
+      'owasp_header_reviewer',
+    ]);
+
+    const fakeFetch: typeof fetch = async (input) => {
+      const u = String(input);
+      if (u.endsWith('/peers/remediation-advisor/agent-manifest.json')) {
+        return new Response(JSON.stringify(peerManifest), { status: 200 });
+      }
+      if (u.endsWith('/peers/remediation-advisor/remediation.network.json')) {
+        return new Response(JSON.stringify(peerNetwork), { status: 200 });
+      }
+      return new Response('not found', { status: 404 });
+    };
+
+    const preview = await discoverPeerForConsent(
+      'https://reproweb-agent.vercel.app/peers/remediation-advisor/agent-manifest.json',
+      fakeFetch
+    );
+    expect(preview.networkName).toBe('remediation_advisor');
+    expect(preview.frontMan).toBe('patch_architect');
+    expect(preview.injectionScan.clean).toBe(true);
+
+    const composed = await composeConsentedPeerNetwork(preview, fakeFetch);
+    expect(composed.graphValidation.valid).toBe(true);
+    expect(composed.isolationProof.callerByokKeyTransmittedToPeer).toBe(false);
+    expect(composed.isolationProof.callerSlyDataTransmittedToPeer).toBe(false);
+
+    const hostile = buildHostilePeerSimulationPreview();
+    expect(hostile.injectionScan.clean).toBe(false);
+    expect(hostile.injectionScan.findings.length).toBeGreaterThanOrEqual(2);
   });
 });

@@ -1,0 +1,95 @@
+{
+  "metadata": {
+    "name": "remediation_advisor",
+    "spec_profile": "wwaw-mvp-0.3",
+    "description": "Federated WWAW MVP 0.3 specialist peer network that proposes framework-ready idempotency and OWASP remediation patches from sanitized causal summaries.",
+    "tags": ["specialist-peer", "remediation", "idempotency", "owasp", "wwaw-mvp-0.3"],
+    "sample_queries": [
+      "Audit a masked checkout 409 race summary and propose a client + server idempotency patch."
+    ]
+  },
+  "llm_config": {
+    "class": "openai",
+    "model_name": "openai/gpt-4o-mini",
+    "temperature": 0.1
+  },
+  "max_steps": 6,
+  "max_depth": 2,
+  "timeout_ms": 10000,
+  "tools": [
+    {
+      "name": "patch_architect",
+      "function": {
+        "description": "Entry-point coordinator for the federated remediation peer. Accepts only masked causal_summary and delegates to idempotency and OWASP reviewers.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "causalSummary": {
+              "type": "object",
+              "description": "Sanitized causal failure summary containing zero raw credentials."
+            }
+          },
+          "required": ["causalSummary"]
+        }
+      },
+      "instructions": "Never request raw_trace or caller API keys. Route sanitized failure summaries to idempotency_auditor and owasp_header_reviewer and return concise remediation steps.",
+      "tools": ["idempotency_auditor", "owasp_header_reviewer"],
+      "allow": {
+        "to_downstream": {
+          "sly_data": ["causal_summary"]
+        },
+        "from_downstream": {
+          "sly_data": ["remediation_plan"]
+        }
+      }
+    },
+    {
+      "name": "idempotency_auditor",
+      "function": {
+        "description": "Designs client single-flight lock + Idempotency-Key header + server deduplication fixes for duplicate POST races.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "causalSummary": {
+              "type": "object",
+              "description": "Masked causal summary."
+            }
+          },
+          "required": ["causalSummary"]
+        }
+      },
+      "instructions": "Produce concrete client button disable/in-flight lock and backend Idempotency-Key deduplication guidance.",
+      "tools": [],
+      "allow": {
+        "to_downstream": { "sly_data": [] },
+        "from_downstream": { "sly_data": [] },
+        "reads_sly_data": ["causal_summary"],
+        "writes_sly_data": ["remediation_plan"]
+      }
+    },
+    {
+      "name": "owasp_header_reviewer",
+      "function": {
+        "description": "Checks error-handling telemetry hygiene, CSP, secret redaction boundaries, and safe retry backoff.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "causalSummary": {
+              "type": "object",
+              "description": "Masked causal summary."
+            }
+          },
+          "required": ["causalSummary"]
+        }
+      },
+      "instructions": "Verify zero credential reflection in error responses and recommend safe error telemetry boundaries.",
+      "tools": [],
+      "allow": {
+        "to_downstream": { "sly_data": [] },
+        "from_downstream": { "sly_data": [] },
+        "reads_sly_data": ["causal_summary"],
+        "writes_sly_data": ["remediation_plan"]
+      }
+    }
+  ]
+}
