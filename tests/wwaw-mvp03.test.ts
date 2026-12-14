@@ -9,6 +9,7 @@ import {
   buildHostilePeerSimulationPreview,
   composeConsentedPeerNetwork,
   discoverPeerForConsent,
+  executeFederatedRemediationPeer,
 } from '../src/core/peer-composer.ts';
 import { buildPlaywrightRoutePattern, generatePlaywrightSpec, validateGeneratedSpec } from '../src/core/playwright-gen.ts';
 import { validateOpenAgenticBundle } from '../src/core/spec-validator.ts';
@@ -186,6 +187,50 @@ describe('WWAW MVP 0.3 Deep Conformance, Graph Cycles & Peer Composition', () =>
     expect(composed.graphValidation.valid).toBe(true);
     expect(composed.isolationProof.callerByokKeyTransmittedToPeer).toBe(false);
     expect(composed.isolationProof.callerSlyDataTransmittedToPeer).toBe(false);
+
+    // Real federated execution on masked summary -> emits tailored idempotency patch
+    const fedRun = executeFederatedRemediationPeer(composed, {
+      traceId: 'fed-race-1',
+      pageUrl: 'https://shop.example.com/checkout',
+      windowMs: 2500,
+      primaryFailure: {
+        id: 'e1',
+        timestampMs: 1000,
+        kind: 'network',
+        method: 'POST',
+        url: '/api/checkout',
+        status: 409,
+        message: 'Duplicate checkout race',
+      },
+      causalEvents: [],
+      duplicateRequests: [{ method: 'POST', url: '/api/checkout', count: 2 }],
+    });
+    expect(fedRun.failureClass).toBe('duplicate_race');
+    expect(fedRun.slyDataStrippedProof.rawTraceForwarded).toBe(false);
+    expect(fedRun.slyDataStrippedProof.unmaskedSecretsInPayload).toBe(0);
+    expect(fedRun.clientPatchSnippet).toContain('Idempotency-Key');
+    expect(fedRun.steps.map((s) => s.node)).toEqual([
+      'patch_architect',
+      'idempotency_auditor',
+      'owasp_header_reviewer',
+    ]);
+
+    // Zero-leak cross-network guard aborts if an unmasked secret slips into summary
+    expect(() =>
+      executeFederatedRemediationPeer(composed, {
+        traceId: 'fed-leak-1',
+        pageUrl: 'https://shop.example.com',
+        windowMs: 2500,
+        primaryFailure: {
+          id: 'e2',
+          timestampMs: 1000,
+          kind: 'console_error',
+          message: 'Leaked Bearer sk-proj-1234567890abcdefghijklmnop',
+        },
+        causalEvents: [],
+        duplicateRequests: [],
+      })
+    ).toThrow(/Zero-Leak cross-network guard aborted/);
 
     const hostile = buildHostilePeerSimulationPreview();
     expect(hostile.injectionScan.clean).toBe(false);

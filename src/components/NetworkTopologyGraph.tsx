@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { PeerCompositionResult } from '../core/peer-composer.ts';
+import type { FederatedPeerRunResult, PeerCompositionResult } from '../core/peer-composer.ts';
 import type { TimelineStep } from '../core/trace-schema.ts';
 import type { AgentRunResult } from '../runtime/agent-runner.ts';
 
@@ -7,6 +7,7 @@ interface NetworkTopologyGraphProps {
   liveSteps: TimelineStep[];
   result: AgentRunResult | null;
   peerComposed: PeerCompositionResult | null;
+  federatedRun: FederatedPeerRunResult | null;
 }
 
 type NodeId =
@@ -108,6 +109,7 @@ export function NetworkTopologyGraph({
   liveSteps,
   result,
   peerComposed,
+  federatedRun,
 }: NetworkTopologyGraphProps) {
   const [selectedNode, setSelectedNode] = useState<NodeId>('causal_privacy_analyzer');
 
@@ -379,9 +381,9 @@ export function NetworkTopologyGraph({
           <text x="560" y="68" fill={peerComposed ? '#86efac' : '#64748b'} fontSize="9.2" fontWeight="600">
             {peerComposed ? 'Consent ✓ · BYOK=NO · sly=NO' : 'Consent-Gated · Injection Scanned'}
           </text>
-          <rect x="560" y="78" width="84" height="20" rx="5" fill="#0b1120" stroke={statusStroke(stPeer, false)} />
+          <rect x="560" y="78" width="112" height="20" rx="5" fill="#0b1120" stroke={statusStroke(stPeer, false)} />
           <text x="569" y="92" fill="#e6edf7" fontSize="9.2" fontWeight="700">
-            {peerComposed ? 'COMPOSED ✓' : 'DETACHED'}
+            {federatedRun ? 'EXECUTED ✓' : peerComposed ? 'COMPOSED ✓' : 'DETACHED'}
           </text>
         </g>
       </svg>

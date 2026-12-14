@@ -76,6 +76,11 @@ test('WWAW 0.3 live conformance, declarative network run with sly_data & SHA-256
   await expect(page.getByText('BYOK Sent to Peer: NO')).toBeVisible();
   await expect(page.getByText('sly_data Sent to Peer: NO')).toBeVisible();
 
+  await page.getByRole('button', { name: 'Execute Federated Peer on Masked Summary' }).click();
+  await expect(page.getByText('Federated Execution Complete: remediation_advisor')).toBeVisible();
+  await expect(page.getByText('raw_trace: STRIPPED · 0 Leaks')).toBeVisible();
+  await expect(page.getByText('Client Remediation Patch')).toBeVisible();
+
   await page.getByRole('button', { name: 'Simulate Hostile Peer (Prompt Injection Defense)' }).click();
   await expect(page.getByText(/INJECTION RISK \(\d+\)/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Blocked: High-Severity Prompt Injection' })).toBeDisabled();

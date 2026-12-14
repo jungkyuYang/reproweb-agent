@@ -7,6 +7,8 @@ import {
   buildHostilePeerSimulationPreview,
   composeConsentedPeerNetwork,
   discoverPeerForConsent,
+  executeFederatedRemediationPeer,
+  type FederatedPeerRunResult,
   type PeerCompositionResult,
   type PeerConsentPreview,
 } from './core/peer-composer.ts';
@@ -63,9 +65,11 @@ export function App() {
   );
   const [peerConsent, setPeerConsent] = useState<PeerConsentPreview | null>(null);
   const [peerComposed, setPeerComposed] = useState<PeerCompositionResult | null>(null);
+  const [federatedRun, setFederatedRun] = useState<FederatedPeerRunResult | null>(null);
   const [peerReport, setPeerReport] = useState<A2APeerReport | null>(null);
   const [peerError, setPeerError] = useState<string | null>(null);
   const [inspectingPeer, setInspectingPeer] = useState(false);
+  const [runningShowcase, setRunningShowcase] = useState(false);
 
   const [specTab, setSpecTab] = useState<'final' | 'draft'>('final');
   const liveClicksRef = useRef<Array<{ ts: number; status: number }>>([]);
@@ -129,17 +133,26 @@ export function App() {
 
   const runTraceObject = async (parsed: ReproTrace) => {
     setErrorMsg(null);
+    if (!parsed.traceId || !Array.isArray(parsed.events)) {
+      setErrorMsg('Trace JSON must include "traceId" and an "events" array.');
+      return;
+    }
+    if (byok.provider !== 'sandbox_fallback' && !byok.apiKey.trim()) {
+      setErrorMsg(
+        `API key required for live BYOK provider "${byok.provider}". Enter your key in BYOK Settings, or switch back to Deterministic Sandbox (Free, No Key).`
+      );
+      return;
+    }
+
     setRunning(true);
     setLiveSteps([]);
     setResult(null);
+    setFederatedRun(null);
     setSpecTab('final');
     setSealVerified('idle');
     setTamperSimulated(false);
 
     try {
-      if (!parsed.traceId || !Array.isArray(parsed.events)) {
-        throw new Error('Trace JSON must include "traceId" and an "events" array.');
-      }
       const manifestUrl =
         typeof window !== 'undefined' ? new URL('/agent-manifest.json', window.location.href) : undefined;
       const res = await runReproAgentNetwork(parsed, {
@@ -331,6 +344,7 @@ export function App() {
     if (overrideUrl) setPeerUrl(overrideUrl);
     setPeerError(null);
     setPeerComposed(null);
+    setFederatedRun(null);
     setPeerConsent(null);
     setInspectingPeer(true);
     try {
@@ -366,6 +380,76 @@ export function App() {
       setPeerError(err instanceof Error ? err.message : 'Failed to compose peer network.');
     } finally {
       setInspectingPeer(false);
+    }
+  };
+
+  const handleExecuteFederatedPeer = () => {
+    if (!peerComposed || !result) {
+      setPeerError('Run the diagnostic network first so a masked causal summary is ready for federated handoff.');
+      return;
+    }
+    setPeerError(null);
+    try {
+      const fed = executeFederatedRemediationPeer(peerComposed, result.causalSummary);
+      setFederatedRun(fed);
+    } catch (err) {
+      setPeerError(err instanceof Error ? err.message : 'Federated peer execution blocked.');
+    }
+  };
+
+  const handleRunFullJudgeDemo = async () => {
+    setRunningShowcase(true);
+    setErrorMsg(null);
+    setPeerError(null);
+    try {
+      const firstFx = SAMPLE_TRACE_FIXTURES[0];
+      if (!firstFx) return;
+      setSelectedFixtureId(firstFx.id);
+      setTraceJson(JSON.stringify(firstFx.trace, null, 2));
+      setRunning(true);
+      setLiveSteps([]);
+      setResult(null);
+      setFederatedRun(null);
+      setSpecTab('final');
+      setSealVerified('idle');
+      setTamperSimulated(false);
+
+      const manifestUrl =
+        typeof window !== 'undefined' ? new URL('/agent-manifest.json', window.location.href) : undefined;
+      const runRes = await runReproAgentNetwork(firstFx.trace, {
+        byok: DEFAULT_BYOK_CONFIG,
+        manifestUrl,
+        onStep: (step) => setLiveSteps((prev) => [...prev, step]),
+      });
+      setResult(runRes);
+      setRunning(false);
+
+      if (runRes.auditRun.auditSealSha256 && runRes.auditRun.generatedSpec) {
+        const sealCheck = await verifyAuditSealSha256({
+          traceId: runRes.causalSummary.traceId,
+          verdict: runRes.auditRun.verdict,
+          totalRedactions: runRes.auditRun.totalRedactions,
+          generatedSpec: runRes.auditRun.generatedSpec,
+          auditSealSha256: runRes.auditRun.auditSealSha256,
+        });
+        setSealVerified(sealCheck.valid ? 'valid' : 'tampered');
+      }
+
+      const origin =
+        typeof window !== 'undefined' ? window.location.origin : 'https://reproweb-agent.vercel.app';
+      const targetPeer = `${origin}/peers/remediation-advisor/agent-manifest.json`;
+      setPeerUrl(targetPeer);
+      const preview = await discoverPeerForConsent(targetPeer);
+      setPeerConsent(preview);
+      const composed = await composeConsentedPeerNetwork(preview);
+      setPeerComposed(composed);
+      const fed = executeFederatedRemediationPeer(composed, runRes.causalSummary);
+      setFederatedRun(fed);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Showcase run failed.');
+    } finally {
+      setRunning(false);
+      setRunningShowcase(false);
     }
   };
 
@@ -406,13 +490,24 @@ export function App() {
         </div>
 
         <div className="conformance-bar">
-          <span className={`badge ${conformance?.pass ? 'badge-pass' : 'badge-warn'}`}>
-            {conformance
-              ? conformance.pass
-                ? `Public bundle: ${conformance.checks.length}/${conformance.checks.length} PASS`
-                : 'Public bundle: CHECK'
-              : 'Checking specs...'}
-          </span>
+          <div className="action-row" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="run-btn"
+              style={{ padding: '5px 11px', fontSize: '0.76rem' }}
+              disabled={running || runningShowcase}
+              onClick={() => void handleRunFullJudgeDemo()}
+            >
+              {runningShowcase ? 'Running Showcase...' : '1-Click Full WWAW 0.3 Demo'}
+            </button>
+            <span className={`badge ${conformance?.pass ? 'badge-pass' : 'badge-warn'}`}>
+              {conformance
+                ? conformance.pass
+                  ? `Public bundle: ${conformance.checks.length}/${conformance.checks.length} PASS`
+                  : 'Public bundle: CHECK'
+                : 'Checking specs...'}
+            </span>
+          </div>
           <div className="spec-links">
             <a href="/agent-manifest.json" target="_blank" rel="noreferrer">
               agent-manifest.json
@@ -636,7 +731,12 @@ export function App() {
             )}
           </div>
 
-          <NetworkTopologyGraph liveSteps={liveSteps} result={result} peerComposed={peerComposed} />
+          <NetworkTopologyGraph
+            liveSteps={liveSteps}
+            result={result}
+            peerComposed={peerComposed}
+            federatedRun={federatedRun}
+          />
 
           {result && (
             <div className="summary-strip" style={{ marginBottom: '10px', flexWrap: 'wrap' }}>
@@ -971,9 +1071,66 @@ export function App() {
             {peerComposed.executionOrder.length > 0 && (
               <p className="muted">Execution order: {peerComposed.executionOrder.join(' → ')}</p>
             )}
+            <div className="action-row" style={{ flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="run-btn peer-btn"
+                onClick={handleExecuteFederatedPeer}
+                disabled={!peerComposed.graphValidation.valid || !result}
+              >
+                {result
+                  ? 'Execute Federated Peer on Masked Summary'
+                  : 'Run Diagnostic Network First to Handoff Masked Summary'}
+              </button>
+            </div>
             {!peerComposed.graphValidation.valid && (
               <p className="muted">Issues: {peerComposed.graphValidation.errors.join(' | ')}</p>
             )}
+          </div>
+        )}
+
+        {federatedRun && (
+          <div className="advice-box" style={{ marginTop: '12px' }}>
+            <div className="peer-summary" style={{ marginBottom: '8px' }}>
+              <strong>Federated Execution Complete: {federatedRun.peerNetwork}</strong>
+              <span className="badge badge-pass">raw_trace: STRIPPED · 0 Leaks</span>
+              <span className="chip">Class: {federatedRun.failureClass}</span>
+              <span className="chip">Entry: {federatedRun.entryNode}</span>
+              <span className="chip">BYOK Sent: NO</span>
+            </div>
+            <div className="metric-row" style={{ marginBottom: '10px' }}>
+              {federatedRun.steps.map((st, idx) => (
+                <span key={idx} className="metric-chip">
+                  #{idx + 1} {st.node}: <strong>{st.action}</strong>
+                </span>
+              ))}
+            </div>
+            <div className="byok-row" style={{ marginBottom: '10px' }}>
+              <div>
+                <p className="field-label" style={{ margin: '0 0 4px' }}>
+                  Client Remediation Patch
+                </p>
+                <pre className="code-output" style={{ maxHeight: '190px' }}>
+                  <code>{federatedRun.clientPatchSnippet}</code>
+                </pre>
+              </div>
+              <div>
+                <p className="field-label" style={{ margin: '0 0 4px' }}>
+                  Server / Guardrail Patch
+                </p>
+                <pre className="code-output" style={{ maxHeight: '190px' }}>
+                  <code>{federatedRun.serverPatchSnippet}</code>
+                </pre>
+              </div>
+            </div>
+            <p className="field-label" style={{ margin: '0 0 4px' }}>
+              OWASP Security &amp; Telemetry Hygiene Checklist
+            </p>
+            <ul style={{ margin: 0, paddingLeft: '18px' }}>
+              {federatedRun.owaspChecklist.map((item, idx) => (
+                <li key={idx}>{item}</li>
+              ))}
+            </ul>
           </div>
         )}
 
