@@ -23,4 +23,4 @@
 ## 3. 증명된 성과 & 차별화 포인트 (Verified Evidence)
 - **글로벌 챌린지 출품 & 프로덕션 배포**: Open Agentic Web Challenge(Cognizant · MIT NANDA · Mozilla Otari · AWS) 출품, `https://reproweb-agent.vercel.app` 라이브 운영.
 - **표준 프로토콜 준수**: WWAW MVP 0.3 `/agent-manifest.json`, `/reproweb.network.json`, `/links.json`, `/agent-mcp.json`, `/.well-known/agent-card.json`, MCP `2025-03-26` `/api/agent` 6종 엔드포인트 전수 검증.
-- **자동화 테스트 & CI**: `tsc --noEmit` + **Vitest 31 / 31 PASS** (WWAW 0.3 그래프/사이클, Peer Composition, RFC 2119 BYOK, 실제 MCP, ReproSnap 상호운용, 보안) + `vite build` (`87.86 kB` gzip) + **Playwright E2E 2 / 2 PASS** + GitHub Actions CI.
+- **자동화 테스트 & CI**: `tsc --noEmit` + **Vitest 34 / 34 PASS** (WWAW 0.3 그래프/사이클, OWASP 간접 프롬프트 인젝션 방어, Peer Composition, RFC 2119 BYOK, 실제 MCP 3종 도구, ReproSnap 11종 마스킹·상호운용, Tamper-Evident SHA-256 검증) + `vite build` (`89.43 kB` gzip) + **Playwright E2E 2 / 2 PASS** + `npm run verify:prod` 라이브 프로덕션 실측 + GitHub Actions CI.

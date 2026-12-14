@@ -13,6 +13,7 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "verify:live": "node scripts/sync-live-url.mjs",
+    "verify:prod": "node scripts/verify-live-production.mjs https://reproweb-agent.vercel.app",
     "demo:guide": "node scripts/record-demo-flow.mjs",
     "typecheck": "tsc --noEmit"
   },

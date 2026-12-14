@@ -14,7 +14,7 @@ curl -sS -X POST https://reproweb-agent.vercel.app/api/agent \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'
 ```
 
-> **Story, Process & ADRs**: See [Product Story & Evidence](docs/PRODUCT-STORY-AND-EVIDENCE.md) and [Architecture Decision Records](docs/ARCHITECTURE-DECISIONS.md) (`Vitest 31/31 PASS`, `Playwright E2E 2/2 PASS`).
+> **Story, Process & ADRs**: See [Product Story & Evidence](docs/PRODUCT-STORY-AND-EVIDENCE.md) and [Architecture Decision Records](docs/ARCHITECTURE-DECISIONS.md) (`Vitest 34/34 PASS`, `Playwright E2E 2/2 PASS`, `npm run verify:prod` live verified).
 
 ## What It Does
 **ReproWeb Agent** is a **WWAW MVP Profile 0.3** Open Agentic Website that turns raw browser failure traces (DOM clicks, failed network calls, console errors) into **Gatekeeper-verified Playwright (`.spec.ts`) reproduction tests** with **declarative `sly_data` secret isolation**, **consent-gated Peer Network Composition**, and a **standard MCP `2025-03-26` Streamable HTTP** server.
@@ -23,18 +23,19 @@ curl -sS -X POST https://reproweb-agent.vercel.app/api/agent \
 * `/agent-manifest.json` — WWAW MVP 0.3 manifest (`networks[]`, `llm_router`, `linking.exports` at `/reproweb`, `agent_mcp`, `links_url`)
 * `/reproweb.network.json` — Declarative 4-agent network (`function` objects, acyclic `tools[]` graph, `max_steps`/`max_depth`/`timeout_ms`, per-agent `sly_data` allow policy) dynamically loaded and executed by `src/runtime/agent-runner.ts`
 * `/links.json` — WWAW MVP 0.3 `nsdeploy-link/v1` peer link directory
-* `/agent-mcp.json` — MCP `2025-03-26` Streamable HTTP tool catalog (`diagnose_and_synthesize_repro`, `validate_wwaw_manifest`)
+* `/agent-mcp.json` — MCP `2025-03-26` Streamable HTTP tool catalog (`diagnose_and_synthesize_repro`, `validate_wwaw_manifest`, `verify_audit_seal`)
 * `/.well-known/agent-card.json` — Optional A2A Agent Card (`skills`, `securitySchemes`: `byok_header` + `public_sandbox`)
 * `/api/agent` — Real MCP `2025-03-26` (`initialize`, `notifications/initialized`, `tools/list`, `tools/call`) + REST endpoint sharing `src/core/*` directly
 * **Live Self-Conformance Bar** — Fetches and validates all 5 public artifacts in-browser on load (`Public bundle: 5/5 PASS`).
 
 ## Architecture (Reusable Pure-TS Building Blocks)
 * `src/core/network-graph.ts` — Declarative WWAW 0.3 graph parser, `function` object check, DFS cycle detector, bounded execution config, and `SlyDataVault` policy enforcer
-* `src/core/peer-composer.ts` — WWAW 0.3 consent-gated remote peer discovery (`agent-manifest.json` exact network match) and client-side local composition with BYOK/`sly_data` isolation proofs
-* `src/core/masking.ts` — Local Zero-Leak secret & PII redaction (JWT, Bearer, API keys, AWS/GH tokens, cookies, emails, cards)
+* `src/core/injection-guard.ts` — OWASP Agentic Security indirect prompt-injection detector & sanitizer for untrusted browser logs and remote Peer manifests/networks
+* `src/core/peer-composer.ts` — WWAW 0.3 consent-gated remote peer discovery (`agent-manifest.json` exact network match + prompt-injection scan) and client-side local composition with BYOK/`sly_data` isolation proofs
+* `src/core/masking.ts` — ReproSnap-unified Zero-Leak redaction (JWT, Bearer/Basic auth, URL credentials, OpenAI/Anthropic/Google `AIza`/Slack/Stripe/GitHub/AWS keys, query/JSON secrets, cookies, emails, cards)
 * `src/core/causal-chain.ts` — 2.5-second causal window extractor & duplicate request race detector
-* `src/core/playwright-gen.ts` — Runnable Playwright `.spec.ts` synthesizer (proper URL globs, valid RFC 2606 email placeholder, `Promise.all` + `waitForResponse` race guard) + deterministic Gatekeeper validator
-* `src/core/audit-seal.ts` — Shared Web Crypto `SHA-256` audit seal issued strictly on Gatekeeper PASS
+* `src/core/playwright-gen.ts` — Runnable Playwright `.spec.ts` synthesizer (`getByTestId`, `pageerror`, valid URL globs, RFC 2606 email placeholder, `Promise.all` + `waitForResponse`) + deterministic Gatekeeper validator
+* `src/core/audit-seal.ts` — Shared Web Crypto `SHA-256` audit seal generator + tamper-evident verifier (`Verify Seal` UI & `verify_audit_seal` MCP tool)
 * `src/core/spec-validator.ts` — 5-check public bundle validator (follows published manifest paths, validates entry agent, graph edges, cycles, `sly_data`, `links.json`, MCP, A2A)
 * `src/runtime/byok-router.ts` — RFC 2119 compliant BYOK router (`Mozilla Otari` US/EU + custom Router Base URL, `OpenAI`, `Anthropic`, `Gemini` via `x-goog-api-key` header — never URL params; missing key halts with setup error; saved profile deletable in 1 click) + free Deterministic Sandbox mode
 
