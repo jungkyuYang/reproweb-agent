@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { fetchAndInspectA2APeer, type A2APeerReport } from './core/a2a-inspector.ts';
 import { parseRawBugLogToTrace } from './core/log-parser.ts';
 import {
@@ -63,7 +63,7 @@ export function App() {
   const [inspectingPeer, setInspectingPeer] = useState(false);
 
   const [specTab, setSpecTab] = useState<'final' | 'draft'>('final');
-  const [liveClicks, setLiveClicks] = useState<Array<{ ts: number; status: number }>>([]);
+  const liveClicksRef = useRef<Array<{ ts: number; status: number }>>([]);
   const [includeDemoSecret, setIncludeDemoSecret] = useState(true);
   const [liveStatus, setLiveStatus] = useState<string>(
     'Click "Pay $49" twice quickly to send 2 real browser fetch requests and capture a live race trace.'
@@ -172,36 +172,45 @@ export function App() {
 
   const handleLivePayClick = async () => {
     const now = Date.now();
-    const recentBefore = liveClicks.filter((c) => now - c.ts < 2500);
+    const recentBefore = liveClicksRef.current.filter((c) => now - c.ts < 2500);
     const attempt = recentBefore.length + 1;
+    // Record immediately in ref so rapid double-clicks during network latency never collide on stale React state
+    const entry = { ts: now, status: attempt >= 2 ? 409 : 200 };
+    liveClicksRef.current = [...recentBefore, entry];
 
-    // Issue a real browser fetch call to capture live timing & HTTP status
-    let observedStatus = attempt >= 2 ? 409 : 200;
-    try {
-      const res = await fetch(`/api/agent?demo=checkout&attempt=${attempt}`, {
-        method: 'GET',
-        credentials: 'omit',
-      });
-      // On local static preview servers without /api serverless route, preserve realistic 200/409 demo status
-      if (res.status !== 404) {
-        observedStatus = res.status;
+    if (attempt === 1) {
+      setLiveStatus('1st click captured — click again within 2.5s to trigger duplicate checkout race!');
+      try {
+        const res = await fetch('/api/agent?demo=checkout&attempt=1', {
+          method: 'GET',
+          credentials: 'omit',
+        });
+        if (res.status !== 404) {
+          entry.status = res.status;
+        }
+      } catch {
+        // keep default 200 on offline/preview
       }
-    } catch {
-      observedStatus = attempt >= 2 ? 409 : 200;
-    }
-
-    const recent = [...recentBefore, { ts: now, status: observedStatus }];
-    setLiveClicks(recent);
-
-    if (recent.length === 1) {
-      setLiveStatus(
-        `1st click captured (HTTP ${observedStatus}) — click again within 2.5s to trigger duplicate checkout race!`
-      );
       return;
     }
 
-    const first = recent[0] ?? { ts: now - 80, status: 200 };
-    const second = recent[1] ?? { ts: now, status: 409 };
+    const first = liveClicksRef.current[0] ?? { ts: now - 80, status: 200 };
+    const second = entry;
+    liveClicksRef.current = [];
+
+    let observedSecondStatus = 409;
+    try {
+      const res = await fetch('/api/agent?demo=checkout&attempt=2', {
+        method: 'GET',
+        credentials: 'omit',
+      });
+      if (res.status !== 404) {
+        observedSecondStatus = res.status;
+      }
+    } catch {
+      observedSecondStatus = 409;
+    }
+
     const demoHeaders = includeDemoSecret
       ? { Authorization: 'Bearer sk-proj-liveDemoKey1234567890abcd' }
       : undefined;
@@ -231,15 +240,14 @@ export function App() {
           kind: 'network',
           method: 'POST',
           url: '/api/checkout',
-          status: second.status >= 400 ? second.status : 409,
+          status: observedSecondStatus >= 400 ? observedSecondStatus : 409,
           message: `Live browser race captured (${second.ts - first.ts}ms apart): duplicate checkout request`,
         },
       ],
     };
 
-    setLiveClicks([]);
     setLiveStatus(
-      `Race captured live (${second.ts - first.ts}ms apart)! Dispatched to declarative WWAW 0.3 network.`
+      `Race captured live (${second.ts - first.ts}ms apart, HTTP ${observedSecondStatus})! Dispatched to declarative WWAW 0.3 network.`
     );
     setTraceJson(JSON.stringify(liveTrace, null, 2));
     await runTraceObject(liveTrace);
