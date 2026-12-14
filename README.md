@@ -6,6 +6,8 @@
 
 > **Open Agentic Web Challenge (Cognizant · MIT NANDA · Mozilla Otari · AWS)** submission built on the open-source [ReproSnap](https://github.com/jungkyuYang/reprosnap) causal browser debugging engine.
 
+![ReproWeb Agent Live WWAW 0.3 Topology, sly_data Vault Isolation & Verified Playwright Spec](docs/screenshots/01-hero-live-race.png)
+
 ## Quick Try (`/api/agent` MCP 2025-03-26 Streamable HTTP)
 ```bash
 curl -sS https://reproweb-agent.vercel.app/api/agent
