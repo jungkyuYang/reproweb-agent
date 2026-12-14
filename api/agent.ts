@@ -1,17 +1,17 @@
-import { computeAuditSealSha256 } from '../src/core/audit-seal.ts';
-import { extractCausalChain } from '../src/core/causal-chain.ts';
-import { parseRawBugLogToTrace } from '../src/core/log-parser.ts';
-import { maskSecrets } from '../src/core/masking.ts';
-import { generatePlaywrightSpec, validateGeneratedSpec } from '../src/core/playwright-gen.ts';
-import { validateOpenAgenticBundle } from '../src/core/spec-validator.ts';
-import type { ReproTrace } from '../src/core/trace-schema.ts';
+import { computeAuditSealSha256 } from '../src/core/audit-seal.js';
+import { extractCausalChain } from '../src/core/causal-chain.js';
+import { parseRawBugLogToTrace } from '../src/core/log-parser.js';
+import { maskSecrets } from '../src/core/masking.js';
+import { generatePlaywrightSpec, validateGeneratedSpec } from '../src/core/playwright-gen.js';
+import { validateOpenAgenticBundle } from '../src/core/spec-validator.js';
+import type { ReproTrace } from '../src/core/trace-schema.js';
 import {
   DEFAULT_BYOK_CONFIG,
   DEFAULT_MODELS,
   requestRemediationAdvice,
   type ByokConfig,
   type LlmProviderId,
-} from '../src/runtime/byok-router.ts';
+} from '../src/runtime/byok-router.js';
 
 export interface MinimalRequest {
   method?: string;

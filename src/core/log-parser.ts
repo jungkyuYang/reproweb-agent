@@ -1,4 +1,4 @@
-import type { ReproTrace } from './trace-schema.ts';
+import type { ReproTrace } from './trace-schema.js';
 
 type TraceEvent = ReproTrace['events'][number];
 

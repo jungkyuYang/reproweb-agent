@@ -1,5 +1,5 @@
-import { scanForUnmaskedSecrets } from './masking.ts';
-import type { CausalSummary } from './trace-schema.ts';
+import { scanForUnmaskedSecrets } from './masking.js';
+import type { CausalSummary } from './trace-schema.js';
 
 function escapeSingleQuotes(value: string): string {
   return value

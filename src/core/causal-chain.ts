@@ -1,4 +1,4 @@
-import type { CausalSummary, ReproTrace, ReproTraceEvent } from './trace-schema';
+import type { CausalSummary, ReproTrace, ReproTraceEvent } from './trace-schema.js';
 
 function isFailureEvent(ev: ReproTraceEvent): boolean {
   if (ev.kind === 'console_error') return true;

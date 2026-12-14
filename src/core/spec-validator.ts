@@ -1,4 +1,4 @@
-import { validateAndBuildNetworkGraph } from './network-graph.ts';
+import { validateAndBuildNetworkGraph } from './network-graph.js';
 
 export interface SpecCheckResult {
   pass: boolean;
