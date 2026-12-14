@@ -2,26 +2,29 @@ import { expect, test } from '@playwright/test';
 
 test('publication badge and link follow the manifest when a network moves or its entry disappears', async ({ page }) => {
   let missingEntry = false;
-  await page.route('**/agent-manifest.json', async route => {
+  await page.route('**/agent-manifest.json', async (route) => {
     const response = await route.fetch();
     const manifest = await response.json();
     manifest.networks[0].hocon = './relocated.network.json';
     if (missingEntry) manifest.networks[0].front_man = 'not_in_this_network';
     await route.fulfill({ json: manifest });
   });
-  await page.route('**/relocated.network.json', async route => {
+  await page.route('**/relocated.network.json', async (route) => {
     const response = await route.fetch({ url: new URL('/reproweb.network.json', route.request().url()).href });
     await route.fulfill({ response });
   });
   await page.goto('/');
-  await expect(page.getByText('Public bundle: 4/4 PASS')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'network.json', exact: true })).toHaveAttribute('href', /\/relocated\.network\.json$/);
+  await expect(page.getByText('Public bundle: 5/5 PASS')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'network.json', exact: true })).toHaveAttribute(
+    'href',
+    /\/relocated\.network\.json$/
+  );
   missingEntry = true;
   await page.reload();
   await expect(page.getByText('Public bundle: CHECK')).toBeVisible();
 });
 
-test('live conformance, 4-agent diagnostic run, and A2A peer inspection pass with zero console errors', async ({
+test('WWAW 0.3 live conformance, declarative network run with sly_data & SHA-256 seal, BYOK setup guard, and consent-gated Peer Composition', async ({
   page,
 }) => {
   const consoleErrors: string[] = [];
@@ -35,25 +38,35 @@ test('live conformance, 4-agent diagnostic run, and A2A peer inspection pass wit
 
   await page.goto('/');
 
-  // 1. Live public bundle checks
-  await expect(page.getByText('Public bundle: 4/4 PASS')).toBeVisible();
+  // 1. Live WWAW 0.3 public bundle checks (5/5)
+  await expect(page.getByText('Public bundle: 5/5 PASS')).toBeVisible();
 
-  // 2. Trigger live double-click race bug and verify adversarial Round 1 REJECT -> Round 2 PASS
+  // 2. Trigger live double-click fetch race and verify declarative graph + sly_data + SHA-256 seal
   const livePayBtn = page.getByRole('button', { name: 'Pay $49 (Double-Click)' });
   await livePayBtn.click();
   await livePayBtn.click();
 
   await expect(page.getByText('APPROVED_CHECKPOINT')).toBeVisible();
-  await expect(page.getByText('REJECT_ROUND_1')).toBeVisible();
-  await expect(page.getByText('HARDEN_SPEC_R2')).toBeVisible();
+  await expect(page.getByText('LOAD_GRAPH_AND_INGEST')).toBeVisible();
   await expect(page.getByText('Unmasked Leaks: 0')).toBeVisible();
+  await expect(page.getByText(/SHA-256 Audit Seal: [a-f0-9]{64}/)).toBeVisible();
   await expect(page.locator('pre.code-output')).toContainText('expect(observedCalls).toBe(1);');
 
-  // Toggle Round 1 Rejected Draft tab to confirm diff visibility
-  await page.getByRole('button', { name: 'Round 1 · Rejected Draft' }).click();
-  await expect(page.locator('pre.code-output')).not.toContainText('expect(observedCalls).toBe(1);');
+  // 3. Verify BYOK RFC 2119 MUST: missing key halts with setup error + profile delete works
+  await page.getByLabel('LLM Provider').selectOption('mozilla_otari');
+  await page.getByRole('button', { name: 'Run Declarative Diagnostic Network' }).click();
+  await expect(page.getByRole('alert')).toContainText('API key required');
+  await page.getByRole('button', { name: 'Delete Saved Profile' }).click();
+  await expect(page.getByLabel('LLM Provider')).toHaveValue('sandbox_fallback');
 
-  // 3. Run A2A Peer Inspector against self origin
+  // 4. Verify WWAW 0.3 Consent-Gated Peer Network Composition + A2A Card inspection
+  await page.getByRole('button', { name: 'Discover Peer (WWAW 0.3)' }).click();
+  await expect(page.getByText('Peer Consent Gate')).toBeVisible();
+  await page.getByRole('button', { name: 'Approve Consent & Compose Locally' }).click();
+  await expect(page.getByText('WWAW 0.3 GRAPH VALID')).toBeVisible();
+  await expect(page.getByText('BYOK Sent to Peer: NO')).toBeVisible();
+  await expect(page.getByText('sly_data Sent to Peer: NO')).toBeVisible();
+
   await page.getByRole('button', { name: 'Inspect A2A Card' }).click();
   await expect(page.getByText('Score: 100/100 · A2A COMPATIBLE')).toBeVisible();
 

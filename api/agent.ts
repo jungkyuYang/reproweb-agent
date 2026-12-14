@@ -1,7 +1,21 @@
-import { createHash } from 'node:crypto';
+import { computeAuditSealSha256 } from '../src/core/audit-seal.ts';
+import { extractCausalChain } from '../src/core/causal-chain.ts';
+import { parseRawBugLogToTrace } from '../src/core/log-parser.ts';
+import { maskSecrets } from '../src/core/masking.ts';
+import { generatePlaywrightSpec, validateGeneratedSpec } from '../src/core/playwright-gen.ts';
+import { validateOpenAgenticBundle } from '../src/core/spec-validator.ts';
+import type { ReproTrace } from '../src/core/trace-schema.ts';
+import {
+  DEFAULT_BYOK_CONFIG,
+  DEFAULT_MODELS,
+  requestRemediationAdvice,
+  type ByokConfig,
+  type LlmProviderId,
+} from '../src/runtime/byok-router.ts';
 
 export interface MinimalRequest {
   method?: string;
+  url?: string;
   headers?: Record<string, string | string[] | undefined>;
   body?: unknown;
 }
@@ -11,27 +25,6 @@ export interface MinimalResponse {
   setHeader(name: string, value: string): void;
   json(payload: unknown): void;
   end(): void;
-}
-
-interface TraceEvent {
-  id: string;
-  timestampMs: number;
-  kind: string;
-  selector?: string;
-  text?: string;
-  url?: string;
-  method?: string;
-  status?: number;
-  message?: string;
-  headers?: Record<string, string>;
-  payload?: string;
-}
-
-interface ReproTrace {
-  traceId: string;
-  pageUrl: string;
-  capturedAt: string;
-  events: TraceEvent[];
 }
 
 const DEFAULT_TRACE: ReproTrace = {
@@ -64,160 +57,117 @@ const DEFAULT_TRACE: ReproTrace = {
   ],
 };
 
-const SECRET_PATTERNS: Array<[RegExp, string]> = [
-  [/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, '[REDACTED_JWT]'],
-  [/\bBearer\s+[A-Za-z0-9._~+/=-]{12,}\b/gi, 'Bearer [REDACTED_TOKEN]'],
-  [/\b(?:sk-(?:proj-|ant-)?[A-Za-z0-9_-]{16,})\b/g, '[REDACTED_API_KEY]'],
-  [/\b(?:ghp|gho|ghu|ghs|github_pat)_[A-Za-z0-9_]{16,}\b/g, '[REDACTED_GH_TOKEN]'],
-  [/\bAKIA[0-9A-Z]{16}\b/g, '[REDACTED_AWS_KEY]'],
-  [/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, '[REDACTED_EMAIL]'],
-  [/\b(?:\d{4}[-\s]?){3}\d{4}\b/g, '[REDACTED_CARD]'],
+const MCP_TOOLS = [
+  {
+    name: 'diagnose_and_synthesize_repro',
+    description:
+      'Masks secrets locally, extracts the 2.5s causal chain, synthesizes a Playwright .spec.ts reproduction test, and verifies it with the deterministic gatekeeper.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        trace: { type: 'object', description: 'Structured ReproSnap trace JSON.' },
+        errorLog: { type: 'string', description: 'Raw stack trace or network error log to auto-parse.' },
+        url: { type: 'string', description: 'Optional fallback page URL when parsing raw error logs.' },
+        windowMs: { type: 'number', default: 2500 },
+      },
+    },
+  },
+  {
+    name: 'validate_wwaw_manifest',
+    description:
+      'Validates an Open Agentic Web (WWAW MVP 0.3) bundle (agent-manifest.json, .network.json graph & sly_data policy, links.json, agent-mcp.json, agent-card.json).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        manifest: { type: 'object' },
+        network: { type: 'object' },
+        links: { type: 'object' },
+        agentCard: { type: 'object' },
+        mcp: { type: 'object' },
+      },
+      required: ['manifest', 'network'],
+    },
+  },
 ];
 
-function maskValue(value: unknown, counter: { count: number }): unknown {
-  if (typeof value === 'string') {
-    let out = value;
-    for (const [pattern, replacement] of SECRET_PATTERNS) {
-      out = out.replace(pattern, () => {
-        counter.count += 1;
-        return replacement;
-      });
+function getHeader(headers: MinimalRequest['headers'], name: string): string | undefined {
+  if (!headers) return undefined;
+  const target = name.toLowerCase();
+  for (const [k, v] of Object.entries(headers)) {
+    if (k.toLowerCase() === target) {
+      return Array.isArray(v) ? v[0] : v;
     }
-    return out;
   }
-  if (Array.isArray(value)) return value.map((v) => maskValue(v, counter));
-  if (value && typeof value === 'object') {
-    const res: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value)) {
-      if (/^(authorization|x-api-key|cookie|password|secret)$/i.test(k) && typeof v === 'string') {
-        counter.count += 1;
-        res[k] = '[REDACTED_HEADER]';
-      } else {
-        res[k] = maskValue(v, counter);
-      }
-    }
-    return res;
-  }
-  return value;
+  return undefined;
 }
 
-function escapeSingle(s: string): string {
-  return s.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r/g, '\\r').replace(/\n/g, '\\n');
+function buildByokFromHeaders(headers: MinimalRequest['headers']): ByokConfig {
+  const apiKey = getHeader(headers, 'x-llm-api-key')?.trim() ?? '';
+  if (!apiKey) return DEFAULT_BYOK_CONFIG;
+
+  const rawProvider = getHeader(headers, 'x-llm-provider')?.trim().toLowerCase() ?? 'mozilla_otari';
+  const validProviders: LlmProviderId[] = ['mozilla_otari', 'openai', 'anthropic', 'gemini'];
+  const provider: LlmProviderId = validProviders.includes(rawProvider as LlmProviderId)
+    ? (rawProvider as LlmProviderId)
+    : 'mozilla_otari';
+
+  const model = getHeader(headers, 'x-llm-model')?.trim() || DEFAULT_MODELS[provider];
+  const baseUrl = getHeader(headers, 'x-llm-base-url')?.trim();
+
+  return { provider, model, apiKey, baseUrl };
 }
 
-function parseRawLogToTrace(rawLog: string, fallbackUrl = 'https://app.example.com/'): ReproTrace {
-  const text = rawLog.trim();
-  const now = Date.now();
-  const urlMatch = text.match(/https?:\/\/[^\s"'<>)\]]+/i);
-  const pageUrl = urlMatch ? urlMatch[0] : fallbackUrl;
-  const events: TraceEvent[] = [];
-  let seq = 1;
-  let ts = 1000;
+async function runCoreDiagnosis(
+  rawTrace: ReproTrace,
+  windowMs: number,
+  byok: ByokConfig
+) {
+  const { masked, totalRedactions, findings } = maskSecrets(rawTrace);
+  const causalSummary = extractCausalChain(masked, windowMs);
+  const hasDuplicateRace = causalSummary.duplicateRequests.length > 0;
 
-  const selectors = new Set<string>();
-  for (const m of text.matchAll(/\[data-testid=["']([A-Za-z0-9_-]+)["']\]/g)) {
-    selectors.add(`[data-testid="${m[1]}"]`);
-  }
-  for (const m of text.matchAll(/(?:^|[\s(])(#[A-Za-z][A-Za-z0-9_-]{1,40})\b/g)) {
-    if (m[1] && !/^#[0-9a-f]{3,8}$/i.test(m[1])) selectors.add(m[1]);
-  }
-  for (const sel of [...selectors].slice(0, 4)) {
-    events.push({ id: `log-ev-${seq++}`, timestampMs: (ts += 120), kind: 'click', selector: sel });
-  }
-  for (const m of text.matchAll(
-    /\b(GET|POST|PUT|PATCH|DELETE)\s+(\/[^\s"'<>)]+|https?:\/\/[^\s"'<>)]+)(?:[^\n]{0,40}?\b([45]\d{2}|200|201)\b)?/gi
-  )) {
-    events.push({
-      id: `log-ev-${seq++}`,
-      timestampMs: (ts += 90),
-      kind: 'network',
-      method: (m[1] ?? 'GET').toUpperCase(),
-      url: m[2] ?? '/api/unknown',
-      status: m[3] ? Number(m[3]) : 500,
-      message: m[0].slice(0, 240),
+  const isByok = byok.provider !== 'sandbox_fallback';
+  let advice = await requestRemediationAdvice(causalSummary, byok, { includeSpec: isByok });
+  let generatedSpec = advice.specCode ?? generatePlaywrightSpec(causalSummary);
+  let gateReport = validateGeneratedSpec(generatedSpec, {
+    requireNetworkRaceGuard: hasDuplicateRace,
+  });
+  let adversarialRounds = 1;
+
+  if (!gateReport.pass && isByok) {
+    adversarialRounds = 2;
+    advice = await requestRemediationAdvice(causalSummary, byok, {
+      includeSpec: true,
+      gateFeedback: gateReport.reasons,
+    });
+    generatedSpec = advice.specCode ?? generatePlaywrightSpec(causalSummary);
+    gateReport = validateGeneratedSpec(generatedSpec, {
+      requireNetworkRaceGuard: hasDuplicateRace,
     });
   }
-  const errorLines = text
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter((l) =>
-      /(?:TypeError|ReferenceError|RangeError|SyntaxError|Error:|Uncaught|Unhandled|Conflict|409|500|502|503|401|403|429|Authorization:|Bearer\s+|eyJ[A-Za-z0-9_-]+\.|sk-(?:proj-|ant-)?|AKIA[0-9A-Z]{16}|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/i.test(
-        l
-      )
-    )
-    .slice(0, 8);
-  for (const line of errorLines) {
-    events.push({ id: `log-ev-${seq++}`, timestampMs: (ts += 80), kind: 'console_error', message: line.slice(0, 300) });
-  }
-  if (!events.length) {
-    events.push({ id: `log-ev-${seq++}`, timestampMs: (ts += 100), kind: 'console_error', message: text.slice(0, 300) || 'Reported runtime bug' });
-  }
-  return { traceId: `custom-bug-${now}`, pageUrl, capturedAt: new Date(now).toISOString(), events };
-}
 
-function synthesizeAndAudit(rawTrace: ReproTrace) {
-  const counter = { count: 0 };
-  const masked = maskValue(rawTrace, counter) as ReproTrace;
-  const sorted = [...masked.events].sort((a, b) => a.timestampMs - b.timestampMs);
-  const netCounts = new Map<string, { method: string; url: string; count: number }>();
-  const failedNet = sorted.filter((ev) => ev.kind === 'network' && typeof ev.status === 'number' && ev.status >= 400);
-  for (const ev of sorted) {
-    if (ev.kind === 'network' && ev.url) {
-      const m = (ev.method ?? 'GET').toUpperCase();
-      const k = `${m} ${ev.url}`;
-      const prev = netCounts.get(k);
-      netCounts.set(k, { method: m, url: ev.url, count: (prev?.count ?? 0) + 1 });
-    }
-  }
-  const dup = [...netCounts.values()].find((r) => r.count > 1);
-  const adversarialRounds = dup || failedNet.length > 0 ? 2 : 1;
-
-  const lines = [
-    "import { test, expect } from '@playwright/test';",
-    '',
-    `test('repro: ${escapeSingle(masked.traceId)}', async ({ page }) => {`,
-    '  const consoleErrors: string[] = [];',
-    "  page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });",
-  ];
-  if (failedNet.length > 0) {
-    lines.push(
-      '  const failedResponses: string[] = [];',
-      "  page.on('response', (res) => { if (res.status() >= 400) failedResponses.push(`${res.status()} ${res.url()}`); });"
-    );
-  }
-  if (dup) {
-    lines.push(
-      '  let observedCalls = 0;',
-      `  await page.route('**${escapeSingle(dup.url)}', async (route) => {`,
-      `    if (route.request().method() === '${escapeSingle(dup.method)}') observedCalls += 1;`,
-      '    await route.continue();',
-      '  });'
-    );
-  }
-  lines.push(`  await page.goto('${escapeSingle(masked.pageUrl)}');`);
-  for (const ev of sorted) {
-    if (ev.kind === 'input' && ev.selector) {
-      lines.push(`  await page.locator('${escapeSingle(ev.selector)}').fill('${escapeSingle(ev.text ?? '')}');`);
-    } else if (ev.kind === 'click' && ev.selector) {
-      lines.push(`  await page.locator('${escapeSingle(ev.selector)}').click();`);
-    }
-  }
-  if (dup) lines.push('  expect(observedCalls).toBe(1);');
-  if (failedNet.length > 0) lines.push('  expect(failedResponses).toEqual([]);');
-  lines.push('  expect(consoleErrors).toEqual([]);', '});');
-
-  const generatedSpec = lines.join('\n');
-  const auditSealSha256 = createHash('sha256')
-    .update(`${masked.traceId}|APPROVED_CHECKPOINT|${counter.count}|${generatedSpec}`)
-    .digest('hex');
+  const verdict = gateReport.pass ? 'APPROVED_CHECKPOINT' : 'REJECTED_GATE';
+  const auditSealSha256 = gateReport.pass
+    ? await computeAuditSealSha256({
+        traceId: causalSummary.traceId,
+        verdict,
+        totalRedactions,
+        generatedSpec,
+      })
+    : undefined;
 
   return {
     adversarialRounds,
+    advice,
+    gateReport,
+    causalSummary,
     auditRun: {
       runId: `rw-${Date.now()}`,
-      mode: 'sandbox_fallback',
-      verdict: 'APPROVED_CHECKPOINT',
-      totalRedactions: counter.count,
+      mode: advice.providerUsed === 'sandbox_fallback' ? 'sandbox_fallback' : 'byok',
+      verdict,
+      totalRedactions,
+      unmaskedSecretCount: gateReport.unmaskedSecretCount,
+      redactionRulesTriggered: findings.length,
       auditSealSha256,
       generatedSpec,
     },
@@ -227,7 +177,10 @@ function synthesizeAndAudit(rawTrace: ReproTrace) {
 export default async function handler(req: MinimalRequest, res: MinimalResponse): Promise<void> {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-LLM-API-Key, X-LLM-Provider, X-LLM-Model');
+  res.setHeader(
+    'Access-Control-Allow-Headers',
+    'Content-Type, X-LLM-API-Key, X-LLM-Provider, X-LLM-Model, X-LLM-Base-Url'
+  );
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Cache-Control', 'no-store');
 
@@ -236,13 +189,29 @@ export default async function handler(req: MinimalRequest, res: MinimalResponse)
     return;
   }
 
+  // Interactive demo endpoint for real browser fetch race capture (no secrets persisted)
+  if (req.url && req.url.includes('demo=checkout')) {
+    const attemptMatch = req.url.match(/attempt=(\d+)/);
+    const attempt = attemptMatch ? Number(attemptMatch[1]) : 1;
+    if (attempt >= 2) {
+      res.status(409).json({
+        error: 'Conflict: duplicate checkout submission detected without Idempotency-Key',
+        attempt,
+      });
+      return;
+    }
+    res.status(200).json({ ok: true, orderId: `demo-order-${Date.now()}`, attempt });
+    return;
+  }
+
   if (req.method === 'GET') {
     res.status(200).json({
       status: 'ok',
       agent: 'ReproWeb Agent',
-      protocol: 'Open Agentic Web v0.2 / A2A / MCP',
+      protocol: 'WWAW MVP 0.3 / MCP 2025-03-26 Streamable HTTP / A2A',
       endpoints: {
         manifest: '/agent-manifest.json',
+        links: '/links.json',
         agentCard: '/.well-known/agent-card.json',
         network: '/reproweb.network.json',
         mcp: '/agent-mcp.json',
@@ -280,45 +249,167 @@ export default async function handler(req: MinimalRequest, res: MinimalResponse)
     return;
   }
 
-  const rpcId = body.id ?? null;
-  const params = (body.params ?? {}) as Record<string, unknown>;
-  const rpcArgs = (params.arguments ?? params) as Record<string, unknown>;
-  const rawLogText =
-    typeof body.errorLog === 'string'
-      ? body.errorLog
-      : typeof rpcArgs.errorLog === 'string'
-        ? rpcArgs.errorLog
-        : typeof rpcArgs.bug === 'string'
-          ? rpcArgs.bug
-          : typeof rpcArgs.log === 'string'
-            ? rpcArgs.log
-            : null;
-  const customUrl =
-    typeof body.url === 'string'
-      ? body.url
-      : typeof rpcArgs.url === 'string'
-        ? rpcArgs.url
-        : undefined;
+  const byok = buildByokFromHeaders(req.headers);
+
+  // Real MCP 2025-03-26 Streamable HTTP JSON-RPC 2.0 routing
+  if (body.jsonrpc === '2.0' && typeof body.method === 'string') {
+    const rpcId = body.id ?? null;
+    const method = body.method;
+
+    if (method === 'notifications/initialized') {
+      res.status(202).end();
+      return;
+    }
+
+    if (method === 'initialize') {
+      res.status(200).json({
+        jsonrpc: '2.0',
+        id: rpcId,
+        result: {
+          protocolVersion: '2025-03-26',
+          capabilities: { tools: {} },
+          serverInfo: { name: 'reproweb-agent-mcp', version: '0.2.0' },
+        },
+      });
+      return;
+    }
+
+    if (method === 'tools/list') {
+      res.status(200).json({
+        jsonrpc: '2.0',
+        id: rpcId,
+        result: { tools: MCP_TOOLS },
+      });
+      return;
+    }
+
+    if (method === 'tools/call') {
+      const params = (body.params ?? {}) as Record<string, unknown>;
+      const toolName = typeof params.name === 'string' ? params.name : '';
+      const args = (params.arguments ?? {}) as Record<string, unknown>;
+
+      if (toolName === 'validate_wwaw_manifest') {
+        if (!args.manifest || !args.network || typeof args.manifest !== 'object' || typeof args.network !== 'object') {
+          res.status(200).json({
+            jsonrpc: '2.0',
+            id: rpcId,
+            error: { code: -32602, message: 'validate_wwaw_manifest requires manifest and network objects.' },
+          });
+          return;
+        }
+        const report = validateOpenAgenticBundle({
+          manifest: args.manifest as Record<string, unknown>,
+          network: args.network as Record<string, unknown>,
+          links: (args.links as Record<string, unknown> | undefined) ?? undefined,
+          agentCard: (args.agentCard as Record<string, unknown> | undefined) ?? {
+            name: 'External',
+            skills: [{ id: 'default', name: 'default' }],
+            securitySchemes: { public_sandbox: { type: 'none' } },
+          },
+          mcp: (args.mcp as Record<string, unknown> | undefined) ?? {
+            mcpVersion: '2025-03-26',
+            server: { transport: 'streamable-http' },
+            tools: MCP_TOOLS,
+          },
+        });
+        res.status(200).json({
+          jsonrpc: '2.0',
+          id: rpcId,
+          result: {
+            content: [{ type: 'text', text: JSON.stringify(report, null, 2) }],
+            structuredContent: report,
+            isError: !report.pass,
+          },
+        });
+        return;
+      }
+
+      if (toolName === 'diagnose_and_synthesize_repro') {
+        const rawLogText =
+          typeof args.errorLog === 'string'
+            ? args.errorLog
+            : typeof args.bug === 'string'
+              ? args.bug
+              : typeof args.log === 'string'
+                ? args.log
+                : null;
+        const customUrl = typeof args.url === 'string' ? args.url : undefined;
+        const windowMs = typeof args.windowMs === 'number' && args.windowMs > 0 ? args.windowMs : 2500;
+        const rawTrace = (
+          args.trace ?? (rawLogText ? parseRawBugLogToTrace(rawLogText, customUrl) : DEFAULT_TRACE)
+        ) as ReproTrace | undefined;
+
+        if (!rawTrace || !rawTrace.traceId || !Array.isArray(rawTrace.events)) {
+          res.status(200).json({
+            jsonrpc: '2.0',
+            id: rpcId,
+            error: { code: -32602, message: 'Invalid trace payload: expected traceId and events[].' },
+          });
+          return;
+        }
+        if (rawTrace.events.length > MAX_EVENTS) {
+          res.status(413).json({ error: `Too many trace events (max ${MAX_EVENTS}).` });
+          return;
+        }
+
+        try {
+          const result = await runCoreDiagnosis(rawTrace, windowMs, byok);
+          res.status(200).json({
+            jsonrpc: '2.0',
+            id: rpcId,
+            result: {
+              content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+              structuredContent: result,
+              isError: result.auditRun.verdict !== 'APPROVED_CHECKPOINT',
+            },
+          });
+        } catch (err) {
+          res.status(200).json({
+            jsonrpc: '2.0',
+            id: rpcId,
+            error: { code: -32000, message: err instanceof Error ? err.message : 'Tool execution error.' },
+          });
+        }
+        return;
+      }
+
+      res.status(200).json({
+        jsonrpc: '2.0',
+        id: rpcId,
+        error: { code: -32601, message: `Unknown MCP tool "${toolName}".` },
+      });
+      return;
+    }
+
+    res.status(200).json({
+      jsonrpc: '2.0',
+      id: rpcId,
+      error: { code: -32601, message: `Unsupported JSON-RPC method "${method}".` },
+    });
+    return;
+  }
+
+  // Direct REST JSON endpoint (backwards-compatible)
+  const rawLogText = typeof body.errorLog === 'string' ? body.errorLog : null;
+  const customUrl = typeof body.url === 'string' ? body.url : undefined;
+  const windowMs = typeof body.windowMs === 'number' && body.windowMs > 0 ? body.windowMs : 2500;
   const rawTrace = (
-    body.trace ??
-    rpcArgs.trace ??
-    (rawLogText ? parseRawLogToTrace(rawLogText, customUrl) : DEFAULT_TRACE)
+    body.trace ?? (rawLogText ? parseRawBugLogToTrace(rawLogText, customUrl) : DEFAULT_TRACE)
   ) as ReproTrace | undefined;
 
   if (!rawTrace || !rawTrace.traceId || !Array.isArray(rawTrace.events)) {
     res.status(400).json({ error: 'Invalid payload: expected traceId and events[].' });
     return;
   }
-
   if (rawTrace.events.length > MAX_EVENTS) {
     res.status(413).json({ error: `Too many trace events (max ${MAX_EVENTS}).` });
     return;
   }
 
-  const result = synthesizeAndAudit(rawTrace);
-  if (body.jsonrpc === '2.0') {
-    res.status(200).json({ jsonrpc: '2.0', id: rpcId, result });
-    return;
+  try {
+    const result = await runCoreDiagnosis(rawTrace, windowMs, byok);
+    res.status(200).json(result);
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Diagnosis failed.' });
   }
-  res.status(200).json(result);
 }

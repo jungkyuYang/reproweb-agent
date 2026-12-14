@@ -57,16 +57,16 @@ export function parseRawBugLogToTrace(
     });
   }
 
-  // 3. Extract console/runtime error lines
+  // 3. Extract console/runtime error lines AND lines containing credentials/PII so local masking audits them
   const errorLines = text
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter((l) =>
-      /(?:TypeError|ReferenceError|RangeError|SyntaxError|Error:|Uncaught|Unhandled|Conflict|409|500|502|503|401|403|429)/i.test(
+      /(?:TypeError|ReferenceError|RangeError|SyntaxError|Error:|Uncaught|Unhandled|Conflict|409|500|502|503|401|403|429|Authorization:|Bearer\s+|eyJ[A-Za-z0-9_-]+\.|sk-(?:proj-|ant-)?|AKIA[0-9A-Z]{16}|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/i.test(
         l
       )
     )
-    .slice(0, 5);
+    .slice(0, 8);
 
   for (const line of errorLines) {
     events.push({

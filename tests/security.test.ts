@@ -26,8 +26,8 @@ describe('Security Hardening & Red-Team Guards', () => {
     expect(() => validatePeerUrl('file:///etc/passwd')).toThrow(/unsafe protocol/i);
     expect(() => validatePeerUrl('http://169.254.169.254/latest/meta-data')).toThrow(/unsafe protocol|private/i);
     expect(() => validatePeerUrl('https://169.254.169.254')).toThrow(/private/i);
-    expect(validatePeerUrl('https://reproweb.vercel.app')).toBe(
-      'https://reproweb.vercel.app/.well-known/agent-card.json'
+    expect(validatePeerUrl('https://reproweb-agent.vercel.app')).toBe(
+      'https://reproweb-agent.vercel.app/.well-known/agent-card.json'
     );
   });
 

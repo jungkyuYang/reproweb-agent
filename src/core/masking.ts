@@ -34,7 +34,7 @@ const SECRET_RULES: SecretRule[] = [
   },
   {
     id: 'email_address',
-    pattern: /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g,
+    pattern: /\b(?!redacted@example\.invalid\b)[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/gi,
     replacement: '[REDACTED_EMAIL]',
   },
   {

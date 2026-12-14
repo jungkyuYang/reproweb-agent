@@ -1,75 +1,149 @@
 {
+  "metadata": {
+    "name": "reproweb",
+    "spec_profile": "wwaw-mvp-0.3",
+    "description": "Multi-agent browser failure diagnosis and deterministic Playwright reproduction network with strict sly_data secret isolation.",
+    "tags": ["developer-tools", "browser-agent", "playwright", "privacy", "qa", "wwaw-mvp-0.3"],
+    "sample_queries": [
+      "Diagnose a checkout 409 double-click race and emit a verified Playwright .spec.ts.",
+      "Mask a raw stack trace containing Bearer tokens and synthesize an E2E reproduction test."
+    ]
+  },
   "llm_config": {
-    "provider": "mozilla-otari",
-    "model_name": "auto-byok-or-sandbox",
+    "class": "openai",
+    "model_name": "openai/gpt-4o-mini",
     "temperature": 0.1
   },
-  "metadata": {
-    "name": "reproweb-agent-network",
-    "description": "Multi-agent browser failure diagnosis and deterministic Playwright reproduction network built on the ReproSnap open-source engine.",
-    "tags": ["developer-tools", "browser-agent", "playwright", "privacy", "qa"]
-  },
+  "max_steps": 8,
+  "max_depth": 3,
+  "timeout_ms": 15000,
   "tools": [
     {
       "name": "repro_front_man",
-      "function": "Coordinates incoming browser failure traces from users or peer A2A agents across privacy masking, causal analysis, Playwright generation, and deterministic gatekeeping.",
-      "description": "Primary entry-point coordinator for the ReproWeb Agent network.",
-      "instructions": "Accept a ReproSnap JSON trace or sample fixture. Always invoke causal_privacy_analyzer first so zero secrets reach downstream models. Delegate test synthesis to playwright_spec_builder and require conformance_gatekeeper PASS before returning the final verified bundle.",
-      "parameters": {
-        "type": "object",
-        "properties": {
-          "trace": {
-            "type": "object",
-            "description": "Raw or partially masked browser failure trace containing events, network failures, and console errors."
+      "function": {
+        "description": "Primary entry-point coordinator for ReproWeb Agent. Isolates raw traces in sly_data, delegates local masking first, synthesizes Playwright tests, and enforces deterministic gatekeeper verification.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "trace": {
+              "type": "object",
+              "description": "Browser failure trace containing DOM events, network failures, and console errors."
+            },
+            "windowMs": {
+              "type": "number",
+              "default": 2500,
+              "description": "Causal lookback window in milliseconds."
+            }
           },
-          "mode": {
-            "type": "string",
-            "enum": ["byok", "sandbox_fallback"],
-            "description": "Execution mode for LLM routing."
-          }
+          "required": ["trace"]
+        }
+      },
+      "instructions": "Keep raw_trace strictly inside sly_data. Invoke causal_privacy_analyzer first so zero secrets leave the browser boundary. Pass only masked causal summaries to playwright_spec_builder and require conformance_gatekeeper PASS before issuing an audit seal.",
+      "tools": [
+        "causal_privacy_analyzer",
+        "playwright_spec_builder",
+        "conformance_gatekeeper"
+      ],
+      "allow": {
+        "to_downstream": {
+          "sly_data": ["raw_trace", "masked_trace", "causal_summary", "spec_code"]
         },
-        "required": ["trace"]
+        "from_downstream": {
+          "sly_data": ["masked_trace", "causal_summary", "spec_code", "gate_report"]
+        }
       }
     },
     {
       "name": "causal_privacy_analyzer",
-      "function": "Redacts secrets and PII deterministically, then extracts the 2.5-second causal chain leading to the primary browser failure.",
-      "description": "Zero-leak local privacy masker and causal timeline extractor.",
-      "instructions": "Redact all JWTs, Bearer tokens, API keys, emails, and card numbers before emitting structured causal steps.",
-      "parameters": {
-        "type": "object",
-        "properties": {
-          "trace": { "type": "object" },
-          "windowMs": { "type": "number", "default": 2500 }
+      "function": {
+        "description": "Redacts API keys, JWTs, Bearer tokens, cookies, emails, and card numbers locally from sly_data.raw_trace and extracts the 2.5-second causal failure chain.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "windowMs": {
+              "type": "number",
+              "default": 2500
+            }
+          },
+          "required": []
+        }
+      },
+      "instructions": "Read raw_trace from local sly_data only. Emit masked_trace and causal_summary with zero raw credentials.",
+      "tools": [],
+      "allow": {
+        "to_downstream": {
+          "sly_data": []
         },
-        "required": ["trace"]
+        "from_downstream": {
+          "sly_data": []
+        },
+        "reads_sly_data": ["raw_trace"],
+        "writes_sly_data": ["masked_trace", "causal_summary"]
       }
     },
     {
       "name": "playwright_spec_builder",
-      "function": "Synthesizes a deterministic Playwright (.spec.ts) reproduction test from the masked causal chain.",
-      "description": "Deterministic E2E reproduction spec generator.",
-      "instructions": "Generate clean TypeScript Playwright code with explicit locator interactions and failure assertions. Never include unmasked credentials.",
-      "parameters": {
-        "type": "object",
-        "properties": {
-          "causalSummary": { "type": "object" }
+      "function": {
+        "description": "Synthesizes a runnable Playwright (.spec.ts) reproduction test and remediation advice from the masked causal_summary. Never receives raw_trace.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "causalSummary": {
+              "type": "object",
+              "description": "Masked CausalSummary object."
+            },
+            "gateFeedback": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "Optional rejection reasons from conformance_gatekeeper for real LLM self-correction."
+            }
+          },
+          "required": ["causalSummary"]
+        }
+      },
+      "instructions": "Generate runnable TypeScript Playwright code with proper URL globs, valid test inputs, async waitForResponse/race assertions, and zero unmasked credentials.",
+      "tools": [],
+      "allow": {
+        "to_downstream": {
+          "sly_data": []
         },
-        "required": ["causalSummary"]
+        "from_downstream": {
+          "sly_data": []
+        },
+        "reads_sly_data": ["causal_summary"],
+        "writes_sly_data": ["spec_code"]
       }
     },
     {
       "name": "conformance_gatekeeper",
-      "function": "Validates that the generated Playwright spec has zero secret leaks, valid assertions, and matches Open Agentic Web audit requirements.",
-      "description": "Adversarial deterministic gatekeeper for output verification.",
-      "instructions": "Reject any spec containing unmasked secrets or missing expect() assertions. Emit a structured AuditRun verdict.",
-      "parameters": {
-        "type": "object",
-        "properties": {
-          "specCode": { "type": "string" },
-          "maskedCount": { "type": "number" }
+      "function": {
+        "description": "Deterministic adversarial gatekeeper that audits generated Playwright code for zero unmasked secrets, valid expect() assertions, proper network race guards, and issues a SHA-256 audit seal only on PASS.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "specCode": {
+              "type": "string",
+              "description": "Candidate Playwright .spec.ts code to audit."
+            },
+            "requireNetworkRaceGuard": {
+              "type": "boolean",
+              "description": "Whether duplicate network requests require a page.route() call-count assertion."
+            }
+          },
+          "required": ["specCode"]
+        }
+      },
+      "instructions": "Reject any spec containing unmasked secrets, invalid email placeholders, broken glob URLs, or missing assertions. Never approve failing specs.",
+      "tools": [],
+      "allow": {
+        "to_downstream": {
+          "sly_data": []
         },
-        "required": ["specCode"]
+        "from_downstream": {
+          "sly_data": []
+        },
+        "reads_sly_data": ["spec_code", "causal_summary"],
+        "writes_sly_data": ["gate_report"]
       }
     }
   ]

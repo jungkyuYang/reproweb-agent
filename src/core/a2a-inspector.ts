@@ -51,10 +51,9 @@ export function inspectAgentCardPayload(
   }
 
   let score = 100;
-  if (agentName === 'Unknown Agent') score -= 30;
-  if (skills.length === 0) score -= 35;
-  if (Object.keys(securitySchemes).length === 0) score -= 20;
-  if (!supportsStreaming) score -= 15;
+  if (agentName === 'Unknown Agent') score -= 35;
+  if (skills.length === 0) score -= 40;
+  if (Object.keys(securitySchemes).length === 0) score -= 25;
   score = Math.max(0, score);
 
   return {

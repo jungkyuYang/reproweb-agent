@@ -1,0 +1,83 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { validateAndBuildNetworkGraph } from '../src/core/network-graph.ts';
+import { composeConsentedPeerNetwork, discoverPeerForConsent } from '../src/core/peer-composer.ts';
+import { buildPlaywrightRoutePattern, validateGeneratedSpec } from '../src/core/playwright-gen.ts';
+import { validateOpenAgenticBundle } from '../src/core/spec-validator.ts';
+
+function readJson(relPath: string): Record<string, unknown> {
+  return JSON.parse(readFileSync(resolve(process.cwd(), relPath), 'utf8')) as Record<string, unknown>;
+}
+
+describe('WWAW MVP 0.3 Deep Conformance, Graph Cycles & Peer Composition', () => {
+  it('passes all 5 WWAW MVP 0.3 bundle checks including links.json and sly_data policy', () => {
+    const report = validateOpenAgenticBundle({
+      manifest: readJson('public/agent-manifest.json'),
+      network: readJson('public/reproweb.network.json'),
+      links: readJson('public/links.json'),
+      mcp: readJson('public/agent-mcp.json'),
+      agentCard: readJson('public/.well-known/agent-card.json'),
+    });
+    expect(report.pass).toBe(true);
+    expect(report.checks).toHaveLength(5);
+  });
+
+  it('rejects string-typed function, disconnected graphs, and cyclic graphs', () => {
+    const badStringFn = validateAndBuildNetworkGraph({
+      llm_config: { model_name: 'openai/gpt-4o-mini' },
+      tools: [{ name: 'entry', function: 'plain string is invalid', tools: [] }],
+    });
+    expect(badStringFn.valid).toBe(false);
+
+    const cyclic = validateAndBuildNetworkGraph({
+      llm_config: { model_name: 'openai/gpt-4o-mini' },
+      tools: [
+        { name: 'a', function: { description: 'A' }, tools: ['b'] },
+        { name: 'b', function: { description: 'B' }, tools: ['a'] },
+      ],
+    });
+    expect(cyclic.valid).toBe(false);
+    expect(cyclic.hasCycles).toBe(true);
+  });
+
+  it('discovers a remote peer manifest, enforces exact network match, and composes locally after consent', async () => {
+    const manifest = readJson('public/agent-manifest.json');
+    const network = readJson('public/reproweb.network.json');
+    const docs = new Map<string, unknown>([
+      ['https://peer.example.org/agent-manifest.json', manifest],
+      ['https://peer.example.org/reproweb.network.json', network],
+    ]);
+    const mockFetch: typeof fetch = async (input) => {
+      const doc = docs.get(String(input));
+      return doc ? Response.json(doc) : new Response(null, { status: 404 });
+    };
+
+    const preview = await discoverPeerForConsent('https://peer.example.org/reproweb', mockFetch);
+    expect(preview.networkName).toBe('reproweb');
+    expect(preview.frontMan).toBe('repro_front_man');
+    expect(preview.guarantees.length).toBeGreaterThanOrEqual(3);
+
+    const composed = await composeConsentedPeerNetwork(preview, mockFetch);
+    expect(composed.graphValidation.valid).toBe(true);
+    expect(composed.isolationProof.callerByokKeyTransmittedToPeer).toBe(false);
+    expect(composed.isolationProof.callerSlyDataTransmittedToPeer).toBe(false);
+    expect(composed.isolationProof.executedLocallyInCallerBrowser).toBe(true);
+    expect(composed.executionOrder[0]).toBe('repro_front_man');
+
+    await expect(
+      discoverPeerForConsent('https://peer.example.org/nonexistent_network', mockFetch)
+    ).rejects.toThrow('does not export network');
+  });
+
+  it('converts absolute URLs into valid Playwright route globs and rejects broken **https:// globs', () => {
+    expect(buildPlaywrightRoutePattern('https://api.example.com/v1/checkout?foo=1')).toBe('**/v1/checkout?foo=1');
+    expect(buildPlaywrightRoutePattern('/api/checkout')).toBe('**/api/checkout');
+
+    const badGlob = validateGeneratedSpec(
+      "test('bad', async ({ page }) => { await page.route('**https://api.example.com/pay', r => r.continue()); expect(1).toBe(1); });"
+    );
+    expect(badGlob.pass).toBe(false);
+    expect(badGlob.hasInvalidRouteGlob).toBe(true);
+  });
+});

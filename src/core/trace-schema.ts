@@ -54,11 +54,25 @@ export interface TimelineStep {
   metrics?: Record<string, string | number | boolean>;
 }
 
+export interface SlyDataPolicyEvent {
+  agent: string;
+  key: string;
+  action: 'allowed' | 'blocked';
+  reason: string;
+}
+
 export interface AuditRun {
   runId: string;
   mode: 'byok' | 'sandbox_fallback' | 'dry_run';
   verdict: AuditVerdict;
   totalRedactions: number;
+  unmaskedSecretCount: number;
+  auditSealSha256?: string;
+  networkName?: string;
+  frontMan?: string;
+  stepsExecuted?: number;
+  maxSteps?: number;
+  slyDataEvents?: SlyDataPolicyEvent[];
   timeline: TimelineStep[];
   generatedSpec?: string;
 }

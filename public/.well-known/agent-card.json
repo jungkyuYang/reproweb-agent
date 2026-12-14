@@ -1,11 +1,11 @@
 {
   "name": "ReproWeb Agent",
-  "description": "Open Agentic Web diagnostic node that masks sensitive browser traces locally, extracts 2.5-second causal failure chains, and emits verified Playwright reproduction specs.",
+  "description": "Open Agentic Web (WWAW MVP 0.3) diagnostic node that isolates raw browser traces in local sly_data, masks secrets, extracts 2.5-second causal failure chains, and emits gatekeeper-verified Playwright reproduction specs.",
   "url": "https://reproweb-agent.vercel.app",
-  "version": "0.1.0",
-  "protocolVersion": "0.2",
+  "version": "0.2.0",
+  "protocolVersion": "0.3",
   "capabilities": {
-    "streaming": true,
+    "streaming": false,
     "pushNotifications": false,
     "stateTransitionHistory": true
   },
@@ -22,7 +22,7 @@
       "type": "apiKey",
       "in": "header",
       "name": "X-LLM-API-Key",
-      "description": "Optional user-provided LLM key (OpenAI, Anthropic, Gemini, or Mozilla Otari). Never persisted server-side."
+      "description": "Optional user-provided LLM key (Mozilla Otari, OpenAI, Anthropic, or Gemini). Sent strictly via headers, never in URLs, never persisted server-side."
     },
     "public_sandbox": {
       "type": "none",
@@ -32,33 +32,21 @@
   "skills": [
     {
       "id": "mask-sensitive-trace",
-      "name": "Zero-Leak Browser Trace Masking",
-      "description": "Redacts API keys, JWTs, emails, and credit card patterns locally before any agent reasoning.",
-      "tags": [
-        "privacy",
-        "security",
-        "masking"
-      ]
+      "name": "Zero-Leak Browser Trace Masking (sly_data isolated)",
+      "description": "Redacts API keys, JWTs, Bearer tokens, cookies, emails, and credit card patterns locally before any agent reasoning.",
+      "tags": ["privacy", "security", "masking", "sly-data"]
     },
     {
       "id": "diagnose-browser-failure",
       "name": "2.5s Causal Failure Chain Extraction",
       "description": "Correlates DOM click sequences, failed network calls, and runtime console errors into a deterministic root-cause chain.",
-      "tags": [
-        "debugging",
-        "browser",
-        "causal-analysis"
-      ]
+      "tags": ["debugging", "browser", "causal-analysis"]
     },
     {
       "id": "generate-playwright-repro",
-      "name": "Deterministic Playwright Spec Synthesis",
-      "description": "Generates runnable Playwright (.spec.ts) reproduction tests with explicit assertions and zero leaked secrets.",
-      "tags": [
-        "playwright",
-        "qa",
-        "testing"
-      ]
+      "name": "Gatekeeper-Verified Playwright Spec Synthesis",
+      "description": "Generates runnable Playwright (.spec.ts) reproduction tests with explicit assertions, async race guards, and SHA-256 audit seals.",
+      "tags": ["playwright", "qa", "testing"]
     }
   ]
 }
