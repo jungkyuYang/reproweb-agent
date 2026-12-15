@@ -99,9 +99,44 @@ const sealTampered = await rpc(5, 'tools/call', {
 });
 assert(sealTampered.data?.result?.structuredContent?.valid === false, 'MCP verify_audit_seal -> valid=false on 1-line tampering');
 
-// 3. Live demo checkout race endpoint
+// 3. Live demo checkout race endpoint + /reproweb alias + A2A message/send + SSRF guard
 const c1 = await fetch(`${base}/api/agent?demo=checkout&attempt=1`);
 const c2 = await fetch(`${base}/api/agent?demo=checkout&attempt=2`);
 assert(c1.status === 200 && c2.status === 409, `Demo checkout race -> attempt=1 (${c1.status}), attempt=2 (${c2.status})`);
+
+const aliasRes = await fetch(`${base}/reproweb`);
+const aliasJson = await aliasRes.json();
+assert(aliasRes.ok && Array.isArray(aliasJson.networks), `GET /reproweb -> HTTP ${aliasRes.status} (manifest alias)`);
+
+const a2a = await rpc(6, 'message/send', {
+  id: 'prod-smoke-a2a',
+  message: {
+    role: 'user',
+    parts: [
+      {
+        type: 'text',
+        text: 'https://shop.example.com/pay Click [data-testid="pay-btn"] POST /api/pay 500 TypeError: boom Bearer sk-proj-secret1234567890',
+      },
+    ],
+  },
+});
+assert(
+  a2a.status === 200 &&
+    a2a.data?.result?.status?.state === 'completed' &&
+    a2a.data?.result?.artifacts?.[0]?.parts?.[0]?.text?.includes("getByTestId('pay-btn')"),
+  'A2A message/send -> completed task with zero-leak Playwright artifact'
+);
+
+const ssrfRes = await fetch(`${base}/api/agent`, {
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json',
+    'X-LLM-Provider': 'openai',
+    'X-LLM-API-Key': 'sk-test-123',
+    'X-LLM-Base-Url': 'http://169.254.169.254/latest/meta-data/',
+  },
+  body: JSON.stringify({ errorLog: 'POST /api/pay 500' }),
+});
+assert(ssrfRes.status === 400, `SSRF X-LLM-Base-Url metadata probe blocked -> HTTP ${ssrfRes.status}`);
 
 console.log(`\n[ALL PASS] Production live verification succeeded on ${base}`);

@@ -260,4 +260,53 @@ describe('ReproWeb Agent P0 Security, SSRF, Injection & MCP 2025-03-26 Regressio
     expect(chain.primaryFailure?.kind).toBe('network');
     expect(chain.primaryFailure?.status).toBe(500);
   });
+
+  it('supports A2A JSON-RPC message/send & tasks/send with zero-leak masking and rejects empty A2A payloads', async () => {
+    const okMock = createMockRes();
+    await handler(
+      {
+        method: 'POST',
+        body: {
+          jsonrpc: '2.0',
+          id: 'a2a-1',
+          method: 'message/send',
+          params: {
+            id: 'task-checkout-1',
+            message: {
+              role: 'user',
+              parts: [
+                {
+                  type: 'text',
+                  text: 'https://shop.example.com/pay Click [data-testid="pay-now"] POST /api/pay 500 Bearer sk-proj-secret1234567890',
+                },
+              ],
+            },
+          },
+        },
+      },
+      okMock.res
+    );
+    const okBody = okMock.getBody() as {
+      result?: {
+        id: string;
+        status: { state: string };
+        artifacts: Array<{ name: string; parts: Array<{ type: string; text?: string }> }>;
+      };
+    };
+    expect(okBody.result?.id).toBe('task-checkout-1');
+    expect(okBody.result?.status.state).toBe('completed');
+    const specText = okBody.result?.artifacts?.[0]?.parts?.[0]?.text ?? '';
+    expect(specText).toContain("getByTestId('pay-now')");
+    expect(specText).not.toContain('sk-proj-secret');
+
+    const badMock = createMockRes();
+    await handler(
+      {
+        method: 'POST',
+        body: { jsonrpc: '2.0', id: 'a2a-2', method: 'tasks/send', params: { message: { role: 'user', parts: [] } } },
+      },
+      badMock.res
+    );
+    expect((badMock.getBody() as { error?: { code: number } }).error?.code).toBe(-32602);
+  });
 });

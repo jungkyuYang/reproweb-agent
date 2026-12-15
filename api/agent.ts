@@ -502,6 +502,85 @@ export default async function handler(req: MinimalRequest, res: MinimalResponse)
       return;
     }
 
+    if (method === 'message/send' || method === 'tasks/send') {
+      const params = (body.params ?? {}) as Record<string, unknown>;
+      const taskId =
+        typeof params.id === 'string' && params.id.trim()
+          ? params.id.trim().slice(0, 80)
+          : `a2a_${Date.now().toString(36)}`;
+      const msg = (params.message ?? {}) as Record<string, unknown>;
+      const parts = Array.isArray(msg.parts) ? (msg.parts as Record<string, unknown>[]) : [];
+      let rawTrace: ReproTrace | undefined;
+      const textChunks: string[] = [];
+      let customUrl: string | undefined;
+
+      for (const part of parts) {
+        if (!part || typeof part !== 'object') continue;
+        if (part.type === 'data' && part.data && typeof part.data === 'object') {
+          const d = part.data as Record<string, unknown>;
+          if (d.trace && isValidReproTrace(d.trace)) rawTrace = d.trace;
+          else if (isValidReproTrace(d)) rawTrace = d;
+          if (typeof d.url === 'string') customUrl = d.url;
+        } else if (part.type === 'text' && typeof part.text === 'string' && part.text.trim()) {
+          textChunks.push(part.text.trim());
+        }
+      }
+
+      if (!rawTrace && textChunks.length > 0) {
+        rawTrace = parseRawBugLogToTrace(textChunks.join('\n'), customUrl);
+      }
+      if (!isValidReproTrace(rawTrace)) {
+        res.status(200).json({
+          jsonrpc: '2.0',
+          id: rpcId,
+          error: {
+            code: -32602,
+            message: 'A2A message/send requires message.parts with a valid ReproTrace data part or non-empty bug log text.',
+          },
+        });
+        return;
+      }
+      if (rawTrace.events.length > MAX_EVENTS) {
+        res.status(200).json({
+          jsonrpc: '2.0',
+          id: rpcId,
+          error: { code: -32602, message: `Too many trace events (max ${MAX_EVENTS}).` },
+        });
+        return;
+      }
+
+      try {
+        const result = await runCoreDiagnosis(rawTrace, 2500, byok);
+        res.status(200).json({
+          jsonrpc: '2.0',
+          id: rpcId,
+          result: {
+            id: taskId,
+            status: {
+              state: result.auditRun.verdict === 'APPROVED_CHECKPOINT' ? 'completed' : 'failed',
+              timestamp: new Date().toISOString(),
+            },
+            artifacts: [
+              {
+                name: 'playwright-repro-spec',
+                parts: [
+                  { type: 'text', text: result.auditRun.generatedSpec ?? '' },
+                  { type: 'data', data: result },
+                ],
+              },
+            ],
+          },
+        });
+      } catch (err) {
+        res.status(200).json({
+          jsonrpc: '2.0',
+          id: rpcId,
+          error: { code: -32000, message: err instanceof Error ? err.message : 'A2A task execution failed.' },
+        });
+      }
+      return;
+    }
+
     res.status(200).json({
       jsonrpc: '2.0',
       id: rpcId,
