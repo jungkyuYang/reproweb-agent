@@ -705,9 +705,8 @@ input {
 
 .site-footer {
   margin-top: auto;
-  padding-top: 20px;
+  padding-top: 24px;
   border-top: 1px solid var(--border);
-  margin-top: 24px;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -715,6 +714,58 @@ input {
   gap: 8px 16px;
   font-size: 0.78rem;
   color: var(--muted);
+}
+
+.seal-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.seal-hash {
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-size: 0.78rem;
+  margin: 0;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+  flex: 1 1 240px;
+}
+
+.two-col-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+}
+
+@media (max-width: 768px) {
+  .two-col-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.code-output-compact {
+  max-height: 190px;
+}
+
+.list-compact {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.handoff-hint {
+  background: rgba(56, 189, 248, 0.1);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 0.8rem;
+  color: #bae6fd;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .site-footer a {

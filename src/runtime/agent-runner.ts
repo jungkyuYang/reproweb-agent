@@ -1,30 +1,30 @@
 import { computeAuditSealSha256 } from '../core/audit-seal.js';
 import { extractCausalChain } from '../core/causal-chain.js';
-import { neutralizePromptInjectionInText, scanObjectForPromptInjection } from '../core/injection-guard.js';
+import { neutralizePromptInjectionInObject, scanObjectForPromptInjection } from '../core/injection-guard.js';
 import { maskSecrets } from '../core/masking.js';
 import {
   SlyDataVault,
   validateAndBuildNetworkGraph,
   type ParsedAgentNetwork,
-} from '../core/network-graph.ts';
+} from '../core/network-graph.js';
 import {
   generatePlaywrightSpec,
   validateGeneratedSpec,
   type GatekeeperReport,
-} from '../core/playwright-gen.ts';
+} from '../core/playwright-gen.js';
 import type {
   AuditRun,
   CausalSummary,
   ReproTrace,
   SlyDataPolicyEvent,
   TimelineStep,
-} from '../core/trace-schema.ts';
+} from '../core/trace-schema.js';
 import {
   DEFAULT_BYOK_CONFIG,
   requestRemediationAdvice,
   type ByokConfig,
   type RemediationAdvice,
-} from './byok-router.ts';
+} from './byok-router.js';
 import bundledNetworkJson from '../../public/reproweb.network.json';
 
 export interface AgentRunResult {
@@ -190,22 +190,9 @@ export async function runReproAgentNetwork(
 
       const maskedResult = maskSecrets(rawRead.value as ReproTrace);
       const injectionScan = scanObjectForPromptInjection(maskedResult.masked, 'trace');
-      let injectionsNeutralized = 0;
-      const sanitizedTrace: ReproTrace = {
-        ...maskedResult.masked,
-        events: maskedResult.masked.events.map((ev) => {
-          const msgRes = ev.message ? neutralizePromptInjectionInText(ev.message) : null;
-          const txtRes = ev.text ? neutralizePromptInjectionInText(ev.text) : null;
-          const payRes = ev.payload ? neutralizePromptInjectionInText(ev.payload) : null;
-          injectionsNeutralized += (msgRes?.count ?? 0) + (txtRes?.count ?? 0) + (payRes?.count ?? 0);
-          return {
-            ...ev,
-            message: msgRes ? msgRes.sanitized : ev.message,
-            text: txtRes ? txtRes.sanitized : ev.text,
-            payload: payRes ? payRes.sanitized : ev.payload,
-          };
-        }),
-      };
+      const neutralized = neutralizePromptInjectionInObject(maskedResult.masked);
+      const injectionsNeutralized = neutralized.count;
+      const sanitizedTrace: ReproTrace = neutralized.sanitized;
       totalRedactions = maskedResult.totalRedactions;
       causalSummary = extractCausalChain(sanitizedTrace, windowMs);
       vault.set('masked_trace', sanitizedTrace);

@@ -14,6 +14,15 @@ export async function computeAuditSealSha256(payload: AuditSealPayload): Promise
     .join('');
 }
 
+export function applySimulatedTamper(specCode: string): string {
+  return specCode.includes('expect(observedCalls).toBe(1);')
+    ? specCode.replace(
+        'expect(observedCalls).toBe(1);',
+        'expect(observedCalls).toBe(999); // TAMPERED BY SIMULATED ATTACKER'
+      )
+    : `${specCode}\n// TAMPERED LINE INJECTED AFTER GATEKEEPER SEAL`;
+}
+
 export async function verifyAuditSealSha256(
   payload: AuditSealPayload & { auditSealSha256: string }
 ): Promise<{ valid: boolean; expected: string; provided: string }> {

@@ -99,9 +99,12 @@ export function validatePeerUrl(rawUrl: string): string {
     : `${normalized}/.well-known/agent-card.json`;
 }
 
-export async function fetchAndInspectA2APeer(originUrl: string): Promise<A2APeerReport> {
+export async function fetchAndInspectA2APeer(
+  originUrl: string,
+  read: typeof fetch = fetch
+): Promise<A2APeerReport> {
   const cardUrl = validatePeerUrl(originUrl);
-  const response = await fetch(cardUrl, {
+  const response = await read(cardUrl, {
     credentials: 'omit',
     redirect: 'error',
     signal: AbortSignal.timeout(8000),

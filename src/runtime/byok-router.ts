@@ -46,6 +46,14 @@ export const DEFAULT_MODELS: Record<LlmProviderId, string> = {
   gemini: 'gemini-2.0-flash',
 };
 
+export const DEFAULT_BASE_URLS: Record<LlmProviderId, string> = {
+  sandbox_fallback: 'https://api.otari.ai/api/v1',
+  mozilla_otari: 'https://api.otari.ai/api/v1',
+  openai: 'https://api.openai.com/v1',
+  anthropic: 'https://api.anthropic.com/v1',
+  gemini: 'https://generativelanguage.googleapis.com/v1beta',
+};
+
 export interface ValidateRouterUrlOptions {
   allowLocalDev?: boolean;
   allowedHosts?: ReadonlySet<string>;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import handler, { type MinimalRequest, type MinimalResponse } from '../api/agent.ts';
+import { applySimulatedTamper } from '../src/core/audit-seal.ts';
 import { parseRawBugLogToTrace } from '../src/core/log-parser.ts';
 
 function invokeHandler(req: MinimalRequest) {
@@ -74,5 +75,34 @@ describe('parseRawBugLogToTrace & dynamic POST /api/agent diagnosis', () => {
     expect(rpc.result.structuredContent.auditRun.generatedSpec).toContain('#pay-now');
     expect(rpc.result.structuredContent.auditRun.generatedSpec).toContain('failedResponses');
     expect(rpc.result.structuredContent.auditRun.generatedSpec).not.toContain('sk-proj-99887766554433221100aabb');
+  });
+
+  it('parses native ReproSnap Markdown format (`[fetch] POST 500` URL, backticked `#id`, and `[console.error]`) and tampers specs deterministically', () => {
+    const reproSnapMd = [
+      '# Bug Reproduction Bundle (ReproSnap v0.3.3)',
+      '- **URL**: https://shop.example.com/checkout',
+      '## 1. Console & Runtime Errors (1)',
+      '1. `[console.error]` Payment widget crashed without Error prefix',
+      '## 2. Failed Network Requests (1)',
+      '1. `[fetch] POST 500` https://api.example.com/v1/checkout (142ms)',
+      '## 3. Interaction Trail (1 step)',
+      '1. Click `#pay-submit` ("Pay Now")',
+    ].join('\n');
+
+    const trace = parseRawBugLogToTrace(reproSnapMd);
+    expect(trace.events.some((e) => e.kind === 'click' && e.selector === '#pay-submit')).toBe(true);
+    expect(
+      trace.events.some(
+        (e) =>
+          e.kind === 'network' &&
+          e.method === 'POST' &&
+          e.status === 500 &&
+          e.url === 'https://api.example.com/v1/checkout'
+      )
+    ).toBe(true);
+    expect(trace.events.some((e) => e.kind === 'console_error' && e.message?.includes('[console.error]'))).toBe(true);
+
+    const tampered = applySimulatedTamper('expect(observedCalls).toBe(1);');
+    expect(tampered).toContain('expect(observedCalls).toBe(999);');
   });
 });

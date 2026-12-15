@@ -40,6 +40,7 @@ await verifySealBtn.click();
 await pause(1800);
 
 // 3. Demonstrate pasting a real stack trace with Google AIza key + getByTestId synthesis
+await page.getByRole('tab', { name: 'Paste Bug Log' }).click();
 const rawLogBox = page.locator('#raw-bug-log');
 await rawLogBox.scrollIntoViewIfNeeded();
 await rawLogBox.fill(
