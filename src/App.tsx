@@ -68,8 +68,14 @@ export function App() {
   const [federatedRun, setFederatedRun] = useState<FederatedPeerRunResult | null>(null);
   const [peerReport, setPeerReport] = useState<A2APeerReport | null>(null);
   const [peerError, setPeerError] = useState<string | null>(null);
-  const [inspectingPeer, setInspectingPeer] = useState(false);
+  const [peerAction, setPeerAction] = useState<'idle' | 'discover' | 'a2a' | 'approve'>('idle');
+  const inspectingPeer = peerAction !== 'idle';
   const [runningShowcase, setRunningShowcase] = useState(false);
+  const [isOffline, setIsOffline] = useState<boolean>(
+    () => typeof navigator !== 'undefined' && navigator.onLine === false
+  );
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
   const [specTab, setSpecTab] = useState<'final' | 'draft'>('final');
   const [inputTab, setInputTab] = useState<'live' | 'log' | 'fixtures'>('live');
@@ -79,6 +85,26 @@ export function App() {
     'Click "Pay $49" twice quickly to send 2 real browser fetch requests and capture a live race trace.'
   );
   const [rawBugLog, setRawBugLog] = useState<string>('');
+
+  const showToast = (msg: string) => {
+    setToastMsg(msg);
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMsg(null);
+      toastTimerRef.current = null;
+    }, 2800);
+  };
+
+  useEffect(() => {
+    const onOnline = () => setIsOffline(false);
+    const onOffline = () => setIsOffline(true);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -121,6 +147,7 @@ export function App() {
     setByok(DEFAULT_BYOK_CONFIG);
     setProfileSaved(false);
     setErrorMsg(null);
+    showToast('Saved BYOK profile deleted (switched to Free Sandbox).');
   };
 
   const handleSelectFixture = (fixtureId: string) => {
@@ -183,6 +210,10 @@ export function App() {
   };
 
   const handleRun = async () => {
+    if (inputTab === 'log' && rawBugLog.trim()) {
+      await handleParseAndRunRawLog();
+      return;
+    }
     try {
       const parsed = JSON.parse(traceJson) as ReproTrace;
       await runTraceObject(parsed);
@@ -334,8 +365,20 @@ export function App() {
 
   const handleCopySpec = async () => {
     if (!activeSpecCode) return;
-    await navigator.clipboard.writeText(activeSpecCode);
+    try {
+      await navigator.clipboard.writeText(activeSpecCode);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = activeSpecCode;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
     setCopied(true);
+    showToast('Copied verified Playwright .spec.ts to clipboard.');
     setTimeout(() => setCopied(false), 1800);
   };
 
@@ -347,6 +390,7 @@ export function App() {
     a.download = filename;
     a.click();
     URL.revokeObjectURL(url);
+    showToast(`Downloaded ${filename}`);
   };
 
   const handleDiscoverPeer = async (overrideUrl?: string) => {
@@ -356,7 +400,7 @@ export function App() {
     setPeerComposed(null);
     setFederatedRun(null);
     setPeerConsent(null);
-    setInspectingPeer(true);
+    setPeerAction('discover');
     try {
       const preview = await discoverPeerForConsent(targetUrl);
       setPeerConsent(preview);
@@ -367,7 +411,7 @@ export function App() {
           : 'Failed to discover peer WWAW manifest.'
       );
     } finally {
-      setInspectingPeer(false);
+      setPeerAction('idle');
     }
   };
 
@@ -382,14 +426,14 @@ export function App() {
   const handleApprovePeerConsent = async () => {
     if (!peerConsent) return;
     setPeerError(null);
-    setInspectingPeer(true);
+    setPeerAction('approve');
     try {
       const composed = await composeConsentedPeerNetwork(peerConsent);
       setPeerComposed(composed);
     } catch (err) {
       setPeerError(err instanceof Error ? err.message : 'Failed to compose peer network.');
     } finally {
-      setInspectingPeer(false);
+      setPeerAction('idle');
     }
   };
 
@@ -465,7 +509,7 @@ export function App() {
 
   const handleInspectA2APeer = async () => {
     setPeerError(null);
-    setInspectingPeer(true);
+    setPeerAction('a2a');
     try {
       const originOnly = new URL(peerUrl.trim()).origin;
       const report = await fetchAndInspectA2APeer(originOnly);
@@ -478,7 +522,7 @@ export function App() {
           : 'Failed to inspect peer agent card.'
       );
     } finally {
-      setInspectingPeer(false);
+      setPeerAction('idle');
     }
   };
 
@@ -490,7 +534,7 @@ export function App() {
       <header className="topbar">
         <div>
           <div className="brand-row">
-            <span className="brand-dot" />
+            <span className="brand-dot" aria-hidden="true" />
             <h1>ReproWeb Agent</h1>
             <span className="pill">WWAW MVP 0.3</span>
           </div>
@@ -500,17 +544,16 @@ export function App() {
         </div>
 
         <div className="conformance-bar">
-          <div className="action-row" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
+          <div className="action-row" style={{ alignItems: 'center' }}>
             <button
               type="button"
-              className="run-btn"
-              style={{ padding: '5px 11px', fontSize: '0.76rem' }}
+              className="run-btn run-btn-compact"
               disabled={running || runningShowcase}
               onClick={() => void handleRunFullJudgeDemo()}
             >
               {runningShowcase ? 'Running Showcase...' : '1-Click Full WWAW 0.3 Demo'}
             </button>
-            <span className={`badge ${conformance?.pass ? 'badge-pass' : 'badge-warn'}`}>
+            <span className={`badge ${conformance?.pass ? 'badge-pass' : 'badge-warn'}`} role="status" aria-live="polite">
               {conformance
                 ? conformance.pass
                   ? `Public bundle: ${conformance.checks.length}/${conformance.checks.length} PASS`
@@ -518,7 +561,7 @@ export function App() {
                 : 'Checking specs...'}
             </span>
           </div>
-          <div className="spec-links">
+          <nav className="spec-links" aria-label="Published agent specifications">
             <a href="/agent-manifest.json" target="_blank" rel="noreferrer">
               agent-manifest.json
             </a>
@@ -536,11 +579,27 @@ export function App() {
             <a href="/.well-known/agent-card.json" target="_blank" rel="noreferrer">
               agent-card.json
             </a>
-          </div>
+          </nav>
         </div>
       </header>
 
-      <main id="main-content" tabIndex={-1} className="grid">
+      <div className="journey-strip" aria-label="Quick workflow overview">
+        <span className="journey-step"><strong>1.</strong> Capture or paste a browser bug</span>
+        <span aria-hidden="true">→</span>
+        <span className="journey-step"><strong>2.</strong> Auto-redact secrets &amp; diagnose locally</span>
+        <span aria-hidden="true">→</span>
+        <span className="journey-step"><strong>3.</strong> Export SHA-256 sealed Playwright .spec.ts</span>
+      </div>
+
+      {isOffline && (
+        <div className="offline-banner" role="status" aria-live="polite">
+          Offline mode detected — Local Deterministic Sandbox diagnosis, sly_data redaction, and Playwright .spec.ts
+          synthesis still work 100% offline.
+        </div>
+      )}
+
+      <main id="main-content" tabIndex={-1}>
+        <div className="grid">
         {/* Left: Fixtures + Trace JSON + BYOK */}
         <section className="panel">
           <div className="panel-head">
@@ -550,27 +609,33 @@ export function App() {
 
           <div className="tab-row" role="tablist" aria-label="Bug trace input mode">
             <button
+              id="tab-input-live"
               type="button"
               role="tab"
               aria-selected={inputTab === 'live'}
+              aria-controls="panel-input-live"
               className={`tab-btn ${inputTab === 'live' ? 'active' : ''}`}
               onClick={() => setInputTab('live')}
             >
               Live Race Trigger
             </button>
             <button
+              id="tab-input-log"
               type="button"
               role="tab"
               aria-selected={inputTab === 'log'}
+              aria-controls="panel-input-log"
               className={`tab-btn ${inputTab === 'log' ? 'active' : ''}`}
               onClick={() => setInputTab('log')}
             >
               Paste Bug Log
             </button>
             <button
+              id="tab-input-fixtures"
               type="button"
               role="tab"
               aria-selected={inputTab === 'fixtures'}
+              aria-controls="panel-input-fixtures"
               className={`tab-btn ${inputTab === 'fixtures' ? 'active' : ''}`}
               onClick={() => setInputTab('fixtures')}
             >
@@ -579,14 +644,14 @@ export function App() {
           </div>
 
           {inputTab === 'live' && (
-            <div className="live-sandbox-box">
+            <div id="panel-input-live" role="tabpanel" aria-labelledby="tab-input-live" className="live-sandbox-box">
               <div className="live-sandbox-row">
                 <div>
                   <strong>Interactive Fetch Race Trigger</strong>
                   <p className="muted" role="status" aria-live="polite">
                     {liveStatus}
                   </p>
-                  <label className="muted" style={{ display: 'inline-flex', gap: '6px', marginTop: '4px' }}>
+                  <label className="muted checkbox-label">
                     <input
                       type="checkbox"
                       checked={includeDemoSecret}
@@ -609,7 +674,7 @@ export function App() {
           )}
 
           {inputTab === 'log' && (
-            <div className="live-sandbox-box">
+            <div id="panel-input-log" role="tabpanel" aria-labelledby="tab-input-log" className="live-sandbox-box">
               <label className="field-label" htmlFor="raw-bug-log">
                 Or Paste Any Real Stack Trace / Network Error (Auto-Parsed + Zero-Leak Redacted)
               </label>
@@ -622,24 +687,38 @@ export function App() {
                 onChange={(e) => setRawBugLog(e.target.value)}
                 spellCheck={false}
               />
-              <button
-                type="button"
-                className="ghost-btn"
-                disabled={running}
-                onClick={() => void handleParseAndRunRawLog()}
-              >
-                Parse &amp; Run Real Bug Log
-              </button>
+              <div className="action-row">
+                <button
+                  type="button"
+                  className="ghost-btn"
+                  disabled={running}
+                  onClick={() => void handleParseAndRunRawLog()}
+                >
+                  Parse &amp; Run Real Bug Log
+                </button>
+                <button
+                  type="button"
+                  className="ghost-btn"
+                  onClick={() =>
+                    setRawBugLog(
+                      "https://shop.example.com/cart #submit-order POST /api/orders 500 TypeError: Cannot read properties of undefined (reading 'id') Bearer sk-proj-demo1234567890abcdef"
+                    )
+                  }
+                >
+                  Insert Sample Log
+                </button>
+              </div>
             </div>
           )}
 
           {inputTab === 'fixtures' && (
-            <>
+            <div id="panel-input-fixtures" role="tabpanel" aria-labelledby="tab-input-fixtures">
               <div className="fixture-list">
                 {SAMPLE_TRACE_FIXTURES.map((fx) => (
                   <button
                     key={fx.id}
                     type="button"
+                    aria-pressed={selectedFixtureId === fx.id}
                     className={`fixture-card ${selectedFixtureId === fx.id ? 'active' : ''}`}
                     onClick={() => handleSelectFixture(fx.id)}
                   >
@@ -662,7 +741,7 @@ export function App() {
                 onChange={(e) => setTraceJson(e.target.value)}
                 spellCheck={false}
               />
-            </>
+            </div>
           )}
 
           <div className="byok-box">
@@ -757,7 +836,32 @@ export function App() {
 
           {errorMsg && (
             <div className="error-box" role="alert">
-              {errorMsg}
+              <span>{errorMsg}</span>
+              <div className="action-row">
+                {byok.provider !== 'sandbox_fallback' && (
+                  <button
+                    type="button"
+                    className="ghost-btn"
+                    onClick={() => {
+                      updateByok({ provider: 'sandbox_fallback', model: DEFAULT_MODELS.sandbox_fallback, apiKey: '' });
+                      setErrorMsg(null);
+                    }}
+                  >
+                    Switch to Free Sandbox
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="ghost-btn"
+                  onClick={() => {
+                    const first = SAMPLE_TRACE_FIXTURES[0];
+                    if (first) handleSelectFixture(first.id);
+                    setErrorMsg(null);
+                  }}
+                >
+                  Reset Sample Trace
+                </button>
+              </div>
             </div>
           )}
 
@@ -772,6 +876,8 @@ export function App() {
             <h2>2. Declarative Network Topology &amp; Run Trace</h2>
             {result && (
               <span
+                role="status"
+                aria-live="polite"
                 className={`badge ${
                   result.auditRun.verdict === 'APPROVED_CHECKPOINT' ? 'badge-pass' : 'badge-fail'
                 }`}
@@ -789,7 +895,7 @@ export function App() {
           />
 
           {result && (
-            <div className="summary-strip" style={{ marginBottom: '10px', flexWrap: 'wrap' }}>
+            <div className="summary-strip" style={{ marginBottom: '10px' }}>
               <span>Graph: {result.networkGraph.executionOrder.join(' → ')}</span>
               <span>
                 Steps: {result.auditRun.stepsExecuted}/{result.auditRun.maxSteps}
@@ -798,10 +904,24 @@ export function App() {
             </div>
           )}
 
-          {liveSteps.length === 0 ? (
+          {running && liveSteps.length === 0 ? (
+            <div className="empty-state loading-state" role="status" aria-live="polite">
+              Running declarative diagnostic graph &amp; local sly_data secret redaction…
+            </div>
+          ) : liveSteps.length === 0 ? (
             <div className="empty-state">
-              Select a browser failure scenario and run the declarative network to inspect graph routing,
-              sly_data isolation enforcement, redaction counts, and deterministic gatekeeper verification.
+              <span>
+                Select a browser failure scenario and run the declarative network to inspect graph routing,
+                sly_data isolation enforcement, redaction counts, and deterministic gatekeeper verification.
+              </span>
+              <button
+                type="button"
+                className="ghost-btn"
+                disabled={running}
+                onClick={() => void handleRun()}
+              >
+                Run Sample Checkout Race
+              </button>
             </div>
           ) : (
             <ol className="timeline">
@@ -809,6 +929,9 @@ export function App() {
                 <li key={st.step} className={`timeline-item status-${st.status}`}>
                   <div className="timeline-head">
                     <span className="agent-name">
+                      <span aria-hidden="true">
+                        {st.status === 'pass' ? '✓ ' : st.status === 'fail' ? '✕ ' : '● '}
+                      </span>
                       #{st.step} · {st.agent}
                     </span>
                     <span className="event-tag">{st.event}</span>
@@ -947,9 +1070,11 @@ export function App() {
                 </div>
               )}
               {result.adversarialRounds > 1 && (
-                <div className="tab-row">
+                <div className="tab-row" role="tablist" aria-label="Playwright spec revision">
                   <button
                     type="button"
+                    role="tab"
+                    aria-selected={specTab === 'final'}
                     className={`tab-btn ${specTab === 'final' ? 'active' : ''}`}
                     onClick={() => setSpecTab('final')}
                   >
@@ -957,6 +1082,8 @@ export function App() {
                   </button>
                   <button
                     type="button"
+                    role="tab"
+                    aria-selected={specTab === 'draft'}
                     className={`tab-btn ${specTab === 'draft' ? 'active' : ''}`}
                     onClick={() => setSpecTab('draft')}
                   >
@@ -968,14 +1095,28 @@ export function App() {
                 <code>{activeSpecCode}</code>
               </pre>
             </>
+          ) : running ? (
+            <div className="empty-state loading-state" role="status" aria-live="polite">
+              Synthesizing Playwright .spec.ts and computing SHA-256 audit seal…
+            </div>
           ) : (
             <div className="empty-state">
-              Gatekeeper-verified Playwright test code, SHA-256 audit seal, and exportable AuditRun JSON will appear
-              here.
+              <span>
+                Gatekeeper-verified Playwright test code, SHA-256 audit seal, and exportable AuditRun JSON will appear
+                here.
+              </span>
+              <button
+                type="button"
+                className="ghost-btn"
+                disabled={running}
+                onClick={() => void handleRun()}
+              >
+                Run Sample Checkout Race
+              </button>
             </div>
           )}
         </section>
-      </main>
+        </div>
 
       <section className="panel peer-panel">
         <div className="panel-head">
@@ -1035,7 +1176,7 @@ export function App() {
             onClick={() => void handleDiscoverPeer()}
             disabled={inspectingPeer}
           >
-            {inspectingPeer ? 'Working...' : 'Discover Peer (WWAW 0.3)'}
+            {peerAction === 'discover' ? 'Discovering...' : 'Discover Peer (WWAW 0.3)'}
           </button>
           <button
             type="button"
@@ -1043,7 +1184,7 @@ export function App() {
             onClick={() => void handleInspectA2APeer()}
             disabled={inspectingPeer}
           >
-            Inspect A2A Card
+            {peerAction === 'a2a' ? 'Inspecting...' : 'Inspect A2A Card'}
           </button>
         </div>
 
@@ -1214,6 +1355,28 @@ export function App() {
           </div>
         )}
       </section>
+      </main>
+
+      <footer className="site-footer">
+        <span>ReproWeb Agent · Zero-Leak Local-First Diagnostic Node · WWAW 0.3 / MCP / A2A</span>
+        <div className="action-row">
+          <a href="https://jungkyuyang.github.io/reprosnap/" target="_blank" rel="noreferrer">
+            ReproSnap Chrome Extension ↗
+          </a>
+          <a href="/.well-known/agent-card.json" target="_blank" rel="noreferrer">
+            A2A Agent Card
+          </a>
+          <a href="/agent-mcp.json" target="_blank" rel="noreferrer">
+            MCP Manifest
+          </a>
+        </div>
+      </footer>
+
+      {toastMsg && (
+        <div className="toast-banner" role="status" aria-live="polite">
+          {toastMsg}
+        </div>
+      )}
     </div>
   );
 }
