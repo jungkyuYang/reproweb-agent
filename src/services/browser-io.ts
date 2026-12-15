@@ -1,6 +1,59 @@
 import { DEFAULT_BYOK_CONFIG, type ByokConfig, type LlmProviderId } from '../runtime/byok-router.js';
 
 export const BYOK_STORAGE_KEY = 'reproweb_byok_session_v1';
+export const SHIELD_STATS_KEY = 'reproweb_shield_stats_v1';
+
+export interface ShieldMasteryStats {
+  runsVerified: number;
+  secretsShielded: number;
+}
+
+export function loadShieldStats(): ShieldMasteryStats {
+  try {
+    const raw = localStorage.getItem(SHIELD_STATS_KEY);
+    if (!raw) return { runsVerified: 0, secretsShielded: 0 };
+    const parsed = JSON.parse(raw) as Partial<ShieldMasteryStats>;
+    return {
+      runsVerified: Math.max(0, Math.trunc(Number(parsed.runsVerified) || 0)),
+      secretsShielded: Math.max(0, Math.trunc(Number(parsed.secretsShielded) || 0)),
+    };
+  } catch {
+    return { runsVerified: 0, secretsShielded: 0 };
+  }
+}
+
+export function recordShieldRun(secretsRedacted: number): ShieldMasteryStats {
+  const prev = loadShieldStats();
+  const next: ShieldMasteryStats = {
+    runsVerified: prev.runsVerified + 1,
+    secretsShielded: prev.secretsShielded + Math.max(0, Math.trunc(secretsRedacted)),
+  };
+  try {
+    localStorage.setItem(SHIELD_STATS_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage restriction
+  }
+  return next;
+}
+
+export function buildPrProofMarkdown(params: {
+  runId: string;
+  verdict: string;
+  totalRedactions: number;
+  unmaskedSecretCount: number;
+  durationMs: number;
+  auditSealSha256?: string;
+  rootCause: string;
+}): string {
+  const sealShort = params.auditSealSha256 ? params.auditSealSha256.slice(0, 16) : 'unsealed';
+  return [
+    `### 🛡️ ReproWeb Zero-Leak Diagnostic Proof`,
+    `- **Verdict**: \`${params.verdict}\` (${params.durationMs}ms · Run \`${params.runId}\`)`,
+    `- **Privacy Shield**: \`${params.totalRedactions}\` secret(s) locally redacted · \`${params.unmaskedSecretCount}\` unmasked leaks`,
+    `- **SHA-256 Audit Seal**: \`${sealShort}…\``,
+    `- **Root Cause**: ${params.rootCause}`,
+  ].join('\n');
+}
 const VALID_PROVIDERS = new Set<LlmProviderId>([
   'sandbox_fallback',
   'mozilla_otari',

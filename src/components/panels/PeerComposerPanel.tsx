@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import type { A2APeerReport } from '../../core/a2a-inspector.js';
 import type {
   FederatedPeerRunResult,
@@ -26,7 +27,7 @@ export interface PeerComposerPanelProps {
   onExecuteFederatedPeer: () => void;
 }
 
-export function PeerComposerPanel({
+export const PeerComposerPanel = memo(function PeerComposerPanel({
   peerUrl,
   onPeerUrlChange,
   peerAction,
@@ -246,4 +247,4 @@ export function PeerComposerPanel({
       )}
     </Panel>
   );
-}
+});

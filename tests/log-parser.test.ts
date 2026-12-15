@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import handler, { type MinimalRequest, type MinimalResponse } from '../api/agent.ts';
 import { applySimulatedTamper } from '../src/core/audit-seal.ts';
 import { parseRawBugLogToTrace } from '../src/core/log-parser.ts';
+import { buildPrProofMarkdown } from '../src/services/browser-io.ts';
 
 function invokeHandler(req: MinimalRequest) {
   let statusCode = 200;
@@ -104,5 +105,22 @@ describe('parseRawBugLogToTrace & dynamic POST /api/agent diagnosis', () => {
 
     const tampered = applySimulatedTamper('expect(observedCalls).toBe(1);');
     expect(tampered).toContain('expect(observedCalls).toBe(999);');
+  });
+
+  it('builds a concise shareable PR Proof Markdown summary with SHA-256 seal prefix', () => {
+    const md = buildPrProofMarkdown({
+      runId: 'run-42',
+      verdict: 'APPROVED_CHECKPOINT',
+      totalRedactions: 3,
+      unmaskedSecretCount: 0,
+      durationMs: 18,
+      auditSealSha256: 'abcdef0123456789fedcba9876543210',
+      rootCause: 'Missing idempotency guard on checkout button',
+    });
+    expect(md).toContain('APPROVED_CHECKPOINT');
+    expect(md).toContain('`3` secret(s)');
+    expect(md).toContain('`0` unmasked leaks');
+    expect(md).toContain('`abcdef0123456789…`');
+    expect(md).toContain('Missing idempotency guard on checkout button');
   });
 });

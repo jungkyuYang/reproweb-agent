@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import type { AgentRunResult } from '../../runtime/agent-runner.js';
 import { AlertBanner, CodeBlock, EmptyState, Panel } from '../ui/Primitives.tsx';
 
@@ -7,11 +8,13 @@ export interface SpecAuditPanelProps {
   specTab: 'final' | 'draft';
   onSpecTabChange: (tab: 'final' | 'draft') => void;
   copied: boolean;
+  proofCopied: boolean;
   sealVerified: 'idle' | 'valid' | 'tampered';
   tamperSimulated: boolean;
   running: boolean;
   isBusy: boolean;
   onCopySpec: () => void;
+  onCopyPrProof: () => void;
   onDownloadSpec: () => void;
   onDownloadAudit: () => void;
   onVerifySeal: () => void;
@@ -19,17 +22,19 @@ export interface SpecAuditPanelProps {
   onRunSampleCheckout: () => void;
 }
 
-export function SpecAuditPanel({
+export const SpecAuditPanel = memo(function SpecAuditPanel({
   result,
   activeSpecCode,
   specTab,
   onSpecTabChange,
   copied,
+  proofCopied,
   sealVerified,
   tamperSimulated,
   running,
   isBusy,
   onCopySpec,
+  onCopyPrProof,
   onDownloadSpec,
   onDownloadAudit,
   onVerifySeal,
@@ -49,6 +54,19 @@ export function SpecAuditPanel({
             onClick={onCopySpec}
           >
             {tamperSimulated ? 'Copy Blocked' : copied ? 'Copied!' : 'Copy .spec.ts'}
+          </button>
+          <button
+            type="button"
+            className="ghost-btn"
+            disabled={!result || tamperSimulated}
+            title={
+              tamperSimulated
+                ? 'Restore authentic spec before copying PR proof'
+                : 'Copy a GitHub PR / Linear verification badge with SHA-256 seal and redaction proof'
+            }
+            onClick={onCopyPrProof}
+          >
+            {tamperSimulated ? 'Proof Blocked' : proofCopied ? 'PR Proof Copied!' : 'Copy PR Proof'}
           </button>
           <button
             type="button"
@@ -139,4 +157,4 @@ export function SpecAuditPanel({
       )}
     </Panel>
   );
-}
+});

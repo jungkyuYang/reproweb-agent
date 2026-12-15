@@ -448,6 +448,8 @@ input {
   border-left: 3px solid var(--accent);
   border-radius: 8px;
   padding: 10px 12px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 72px;
 }
 
 .timeline-item.status-pass {
@@ -907,6 +909,31 @@ input {
   border-color: rgba(239, 68, 68, 0.6);
   color: #fca5a5;
   background: rgba(239, 68, 68, 0.14);
+}
+
+.shield-mastery-pill {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.76rem;
+  color: #86efac;
+  background: rgba(34, 197, 94, 0.12);
+  border: 1px solid rgba(34, 197, 94, 0.35);
+  border-radius: 999px;
+  padding: 3px 10px;
+  white-space: nowrap;
+}
+
+.shield-mastery-pill strong {
+  color: #dcfce7;
+}
+
+@media (max-width: 720px) {
+  .shield-mastery-pill {
+    margin-left: 0;
+    white-space: normal;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

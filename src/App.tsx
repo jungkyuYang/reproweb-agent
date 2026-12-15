@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CaptureByokPanel } from './components/panels/CaptureByokPanel.tsx';
 import { PeerComposerPanel } from './components/panels/PeerComposerPanel.tsx';
 import { SpecAuditPanel } from './components/panels/SpecAuditPanel.tsx';
@@ -22,6 +22,7 @@ import { SAMPLE_TRACE_FIXTURES } from './fixtures/sample-traces.js';
 import { runReproAgentNetwork, type AgentRunResult } from './runtime/agent-runner.js';
 import { DEFAULT_BYOK_CONFIG, type ByokConfig } from './runtime/byok-router.js';
 import {
+  buildPrProofMarkdown,
   clearSessionByok,
   copyTextToClipboard,
   downloadTextFile,
@@ -30,8 +31,11 @@ import {
   getRuntimeOrigin,
   hasSessionByok,
   loadSessionByok,
+  loadShieldStats,
   parseInitialWorkbenchParams,
+  recordShieldRun,
   saveSessionByok,
+  type ShieldMasteryStats,
 } from './services/browser-io.ts';
 
 export function App() {
@@ -49,6 +53,8 @@ export function App() {
   const [running, setRunning] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [proofCopied, setProofCopied] = useState(false);
+  const [shieldStats, setShieldStats] = useState<ShieldMasteryStats>(() => loadShieldStats());
   const [sealVerified, setSealVerified] = useState<'idle' | 'valid' | 'tampered'>('idle');
   const [tamperSimulated, setTamperSimulated] = useState(false);
 
@@ -66,6 +72,7 @@ export function App() {
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const copyTimerRef = useRef<number | null>(null);
+  const proofTimerRef = useRef<number | null>(null);
 
   const [specTab, setSpecTab] = useState<'final' | 'draft'>('final');
   const [inputTab, setInputTab] = useState<'live' | 'log' | 'fixtures'>(initialParams.initialTab);
@@ -78,14 +85,27 @@ export function App() {
 
   const isBusy = running || runningShowcase;
 
-  const showToast = (msg: string) => {
+  const byokRef = useRef(byok);
+  byokRef.current = byok;
+  const resultRef = useRef(result);
+  resultRef.current = result;
+  const tamperSimulatedRef = useRef(tamperSimulated);
+  tamperSimulatedRef.current = tamperSimulated;
+  const peerUrlRef = useRef(peerUrl);
+  peerUrlRef.current = peerUrl;
+  const peerConsentRef = useRef(peerConsent);
+  peerConsentRef.current = peerConsent;
+  const peerComposedRef = useRef(peerComposed);
+  peerComposedRef.current = peerComposed;
+
+  const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
     if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => {
       setToastMsg(null);
       toastTimerRef.current = null;
     }, 2800);
-  };
+  }, []);
 
   useEffect(() => {
     const onOnline = () => setIsOffline(false);
@@ -97,6 +117,7 @@ export function App() {
       window.removeEventListener('offline', onOffline);
       if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
       if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      if (proofTimerRef.current !== null) window.clearTimeout(proofTimerRef.current);
     };
   }, []);
 
@@ -135,17 +156,17 @@ export function App() {
     showToast('Saved BYOK profile deleted (switched to Free Sandbox).');
   };
 
-  const handleSelectFixture = (fixtureId: string) => {
+  const handleSelectFixture = useCallback((fixtureId: string) => {
     setSelectedFixtureId(fixtureId);
     const found = SAMPLE_TRACE_FIXTURES.find((f) => f.id === fixtureId);
     if (found) {
       setTraceJson(JSON.stringify(found.trace, null, 2));
       setErrorMsg(null);
     }
-  };
+  }, []);
 
-  const runTraceObject = async (parsed: ReproTrace, byokOverride?: ByokConfig): Promise<AgentRunResult | null> => {
-    const activeByok = byokOverride ?? byok;
+  const runTraceObject = useCallback(async (parsed: ReproTrace, byokOverride?: ByokConfig): Promise<AgentRunResult | null> => {
+    const activeByok = byokOverride ?? byokRef.current;
     setErrorMsg(null);
     if (!parsed.traceId || !Array.isArray(parsed.events)) {
       setErrorMsg('Trace JSON must include "traceId" and an "events" array.');
@@ -173,6 +194,9 @@ export function App() {
         onStep: (step) => setLiveSteps((prev) => [...prev, step]),
       });
       setResult(res);
+      if (res.auditRun.verdict === 'APPROVED_CHECKPOINT') {
+        setShieldStats(recordShieldRun(res.auditRun.totalRedactions));
+      }
       return res;
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to parse or run trace.');
@@ -180,7 +204,7 @@ export function App() {
     } finally {
       setRunning(false);
     }
-  };
+  }, []);
 
   const handleParseAndRunRawLog = async (logOverride?: string) => {
     const text = (logOverride ?? rawBugLog).trim();
@@ -221,12 +245,12 @@ export function App() {
     }
   };
 
-  const handleRunSampleCheckout = async () => {
+  const handleRunSampleCheckout = useCallback(async () => {
     const first = SAMPLE_TRACE_FIXTURES[0];
     if (!first) return;
     handleSelectFixture(first.id);
     await runTraceObject(first.trace);
-  };
+  }, [handleSelectFixture, runTraceObject]);
 
   const handleLivePayClick = async () => {
     const now = Date.now();
@@ -313,48 +337,58 @@ export function App() {
     );
   };
 
-  const baseSpecCode =
-    specTab === 'draft' && result?.draftSpec
-      ? result.draftSpec
-      : (result?.auditRun.generatedSpec ?? '');
+  const activeSpecCode = useMemo(() => {
+    const base =
+      specTab === 'draft' && result?.draftSpec
+        ? result.draftSpec
+        : (result?.auditRun.generatedSpec ?? '');
+    return tamperSimulated && base ? applySimulatedTamper(base) : base;
+  }, [result, specTab, tamperSimulated]);
 
-  const activeSpecCode = tamperSimulated && baseSpecCode ? applySimulatedTamper(baseSpecCode) : baseSpecCode;
+  const activeSpecCodeRef = useRef(activeSpecCode);
+  activeSpecCodeRef.current = activeSpecCode;
 
-  const verifySealForSpec = async (specCandidate: string, targetResult: AgentRunResult | null = result) => {
-    if (!targetResult?.auditRun.auditSealSha256) return;
-    const check = await verifyAuditSealSha256({
-      traceId: targetResult.causalSummary.traceId,
-      verdict: targetResult.auditRun.verdict,
-      totalRedactions: targetResult.auditRun.totalRedactions,
-      generatedSpec: specCandidate,
-      auditSealSha256: targetResult.auditRun.auditSealSha256,
-    });
-    setSealVerified(check.valid ? 'valid' : 'tampered');
-  };
+  const verifySealForSpec = useCallback(
+    async (specCandidate: string, targetResult: AgentRunResult | null = resultRef.current) => {
+      if (!targetResult?.auditRun.auditSealSha256) return;
+      const check = await verifyAuditSealSha256({
+        traceId: targetResult.causalSummary.traceId,
+        verdict: targetResult.auditRun.verdict,
+        totalRedactions: targetResult.auditRun.totalRedactions,
+        generatedSpec: specCandidate,
+        auditSealSha256: targetResult.auditRun.auditSealSha256,
+      });
+      setSealVerified(check.valid ? 'valid' : 'tampered');
+    },
+    []
+  );
 
-  const handleVerifySeal = async () => {
-    if (!result?.auditRun.generatedSpec) return;
+  const handleVerifySeal = useCallback(async () => {
+    const current = resultRef.current;
+    if (!current?.auditRun.generatedSpec) return;
     setSpecTab('final');
-    const candidate = tamperSimulated
-      ? applySimulatedTamper(result.auditRun.generatedSpec)
-      : result.auditRun.generatedSpec;
-    await verifySealForSpec(candidate);
-  };
+    const candidate = tamperSimulatedRef.current
+      ? applySimulatedTamper(current.auditRun.generatedSpec)
+      : current.auditRun.generatedSpec;
+    await verifySealForSpec(candidate, current);
+  }, [verifySealForSpec]);
 
-  const handleToggleTamper = async () => {
-    if (!result?.auditRun.generatedSpec) return;
+  const handleToggleTamper = useCallback(async () => {
+    const current = resultRef.current;
+    if (!current?.auditRun.generatedSpec) return;
     setSpecTab('final');
-    const nextTampered = !tamperSimulated;
+    const nextTampered = !tamperSimulatedRef.current;
     setTamperSimulated(nextTampered);
     const candidate = nextTampered
-      ? applySimulatedTamper(result.auditRun.generatedSpec)
-      : result.auditRun.generatedSpec;
-    await verifySealForSpec(candidate);
-  };
+      ? applySimulatedTamper(current.auditRun.generatedSpec)
+      : current.auditRun.generatedSpec;
+    await verifySealForSpec(candidate, current);
+  }, [verifySealForSpec]);
 
-  const handleCopySpec = async () => {
-    if (!activeSpecCode) return;
-    await copyTextToClipboard(activeSpecCode);
+  const handleCopySpec = useCallback(async () => {
+    const code = activeSpecCodeRef.current;
+    if (!code) return;
+    await copyTextToClipboard(code);
     setCopied(true);
     showToast('Copied verified Playwright .spec.ts to clipboard.');
     if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
@@ -362,15 +396,59 @@ export function App() {
       setCopied(false);
       copyTimerRef.current = null;
     }, 1800);
-  };
+  }, [showToast]);
 
-  const handleDownload = (filename: string, content: string, mime: string) => {
-    downloadTextFile(filename, content, mime);
-    showToast(`Downloaded ${filename}`);
-  };
+  const handleCopyPrProof = useCallback(async () => {
+    const current = resultRef.current;
+    if (!current || tamperSimulatedRef.current) return;
+    const md = buildPrProofMarkdown({
+      runId: current.auditRun.runId,
+      verdict: current.auditRun.verdict,
+      totalRedactions: current.auditRun.totalRedactions,
+      unmaskedSecretCount: current.auditRun.unmaskedSecretCount,
+      durationMs: current.durationMs,
+      auditSealSha256: current.auditRun.auditSealSha256,
+      rootCause: current.advice.rootCause,
+    });
+    await copyTextToClipboard(md);
+    setProofCopied(true);
+    showToast('Copied PR Proof Markdown for GitHub / Linear!');
+    if (proofTimerRef.current !== null) window.clearTimeout(proofTimerRef.current);
+    proofTimerRef.current = window.setTimeout(() => {
+      setProofCopied(false);
+      proofTimerRef.current = null;
+    }, 1800);
+  }, [showToast]);
 
-  const handleDiscoverPeer = async (overrideUrl?: string) => {
-    const targetUrl = overrideUrl ?? peerUrl;
+  const handleDownload = useCallback(
+    (filename: string, content: string, mime: string) => {
+      downloadTextFile(filename, content, mime);
+      showToast(`Downloaded ${filename}`);
+    },
+    [showToast]
+  );
+
+  const handleDownloadSpec = useCallback(() => {
+    const current = resultRef.current;
+    const code = activeSpecCodeRef.current;
+    if (current && code && !tamperSimulatedRef.current) {
+      handleDownload(`${current.auditRun.runId}.spec.ts`, code, 'text/typescript');
+    }
+  }, [handleDownload]);
+
+  const handleDownloadAudit = useCallback(() => {
+    const current = resultRef.current;
+    if (current) {
+      handleDownload(
+        `${current.auditRun.runId}.audit.json`,
+        JSON.stringify(current.auditRun, null, 2),
+        'application/json'
+      );
+    }
+  }, [handleDownload]);
+
+  const handleDiscoverPeer = useCallback(async (overrideUrl?: string) => {
+    const targetUrl = overrideUrl ?? peerUrlRef.current;
     if (overrideUrl) setPeerUrl(overrideUrl);
     setPeerError(null);
     setPeerComposed(null);
@@ -389,9 +467,9 @@ export function App() {
     } finally {
       setPeerAction('idle');
     }
-  };
+  }, []);
 
-  const handleSimulateHostilePeer = () => {
+  const handleSimulateHostilePeer = useCallback(() => {
     setPeerError(null);
     setPeerComposed(null);
     setFederatedRun(null);
@@ -399,33 +477,40 @@ export function App() {
     const hostile = buildHostilePeerSimulationPreview();
     setPeerUrl(hostile.manifestUrl);
     setPeerConsent(hostile);
-  };
+  }, []);
 
-  const handleApprovePeerConsent = async () => {
-    if (!peerConsent) return;
+  const handleApprovePeerConsent = useCallback(async () => {
+    const currentConsent = peerConsentRef.current;
+    if (!currentConsent) return;
     setPeerError(null);
     setPeerAction('approve');
     try {
-      setPeerComposed(await composeConsentedPeerNetwork(peerConsent));
+      setPeerComposed(await composeConsentedPeerNetwork(currentConsent));
     } catch (err) {
       setPeerError(err instanceof Error ? err.message : 'Failed to compose peer network.');
     } finally {
       setPeerAction('idle');
     }
-  };
+  }, []);
 
-  const handleExecuteFederatedPeer = () => {
-    if (!peerComposed || !result) {
+  const handleDenyPeerConsent = useCallback(() => {
+    setPeerConsent(null);
+  }, []);
+
+  const handleExecuteFederatedPeer = useCallback(() => {
+    const currentComposed = peerComposedRef.current;
+    const currentResult = resultRef.current;
+    if (!currentComposed || !currentResult) {
       setPeerError('Run the diagnostic network first so a masked causal summary is ready for federated handoff.');
       return;
     }
     setPeerError(null);
     try {
-      setFederatedRun(executeFederatedRemediationPeer(peerComposed, result.causalSummary));
+      setFederatedRun(executeFederatedRemediationPeer(currentComposed, currentResult.causalSummary));
     } catch (err) {
       setPeerError(err instanceof Error ? err.message : 'Federated peer execution blocked.');
     }
-  };
+  }, []);
 
   const handleRunFullJudgeDemo = async () => {
     setRunningShowcase(true);
@@ -454,11 +539,11 @@ export function App() {
     }
   };
 
-  const handleInspectA2APeer = async () => {
+  const handleInspectA2APeer = useCallback(async () => {
     setPeerError(null);
     setPeerAction('a2a');
     try {
-      const trimmed = peerUrl.trim();
+      const trimmed = peerUrlRef.current.trim();
       const target = trimmed.endsWith('agent-card.json') ? trimmed : new URL(trimmed).origin;
       setPeerReport(await fetchAndInspectA2APeer(target));
     } catch (err) {
@@ -471,7 +556,7 @@ export function App() {
     } finally {
       setPeerAction('idle');
     }
-  };
+  }, []);
 
   return (
     <div className="shell">
@@ -542,6 +627,17 @@ export function App() {
         <span className="journey-step">
           <strong>3.</strong> Export SHA-256 sealed Playwright .spec.ts
         </span>
+        {shieldStats.runsVerified > 0 && (
+          <span
+            className="shield-mastery-pill"
+            title="Real verified local diagnostic runs stored only in this browser"
+          >
+            🛡️ Verified Locally: <strong>{shieldStats.runsVerified}</strong>{' '}
+            {shieldStats.runsVerified === 1 ? 'run' : 'runs'} ·{' '}
+            <strong>{shieldStats.secretsShielded}</strong>{' '}
+            {shieldStats.secretsShielded === 1 ? 'secret' : 'secrets'} shielded
+          </span>
+        )}
       </div>
 
       {isOffline && (
@@ -590,7 +686,7 @@ export function App() {
             federatedRun={federatedRun}
             running={running}
             isBusy={isBusy}
-            onRunSampleCheckout={() => void handleRunSampleCheckout()}
+            onRunSampleCheckout={handleRunSampleCheckout}
           />
 
           <SpecAuditPanel
@@ -599,28 +695,18 @@ export function App() {
             specTab={specTab}
             onSpecTabChange={setSpecTab}
             copied={copied}
+            proofCopied={proofCopied}
             sealVerified={sealVerified}
             tamperSimulated={tamperSimulated}
             running={running}
             isBusy={isBusy}
-            onCopySpec={() => void handleCopySpec()}
-            onDownloadSpec={() =>
-              result &&
-              activeSpecCode &&
-              !tamperSimulated &&
-              handleDownload(`${result.auditRun.runId}.spec.ts`, activeSpecCode, 'text/typescript')
-            }
-            onDownloadAudit={() =>
-              result &&
-              handleDownload(
-                `${result.auditRun.runId}.audit.json`,
-                JSON.stringify(result.auditRun, null, 2),
-                'application/json'
-              )
-            }
-            onVerifySeal={() => void handleVerifySeal()}
-            onToggleTamper={() => void handleToggleTamper()}
-            onRunSampleCheckout={() => void handleRunSampleCheckout()}
+            onCopySpec={handleCopySpec}
+            onCopyPrProof={handleCopyPrProof}
+            onDownloadSpec={handleDownloadSpec}
+            onDownloadAudit={handleDownloadAudit}
+            onVerifySeal={handleVerifySeal}
+            onToggleTamper={handleToggleTamper}
+            onRunSampleCheckout={handleRunSampleCheckout}
           />
         </div>
 
@@ -634,11 +720,11 @@ export function App() {
           federatedRun={federatedRun}
           peerReport={peerReport}
           result={result}
-          onDiscoverPeer={(url) => void handleDiscoverPeer(url)}
-          onInspectA2APeer={() => void handleInspectA2APeer()}
+          onDiscoverPeer={handleDiscoverPeer}
+          onInspectA2APeer={handleInspectA2APeer}
           onSimulateHostilePeer={handleSimulateHostilePeer}
-          onApprovePeerConsent={() => void handleApprovePeerConsent()}
-          onDenyPeerConsent={() => setPeerConsent(null)}
+          onApprovePeerConsent={handleApprovePeerConsent}
+          onDenyPeerConsent={handleDenyPeerConsent}
           onExecuteFederatedPeer={handleExecuteFederatedPeer}
         />
       </main>

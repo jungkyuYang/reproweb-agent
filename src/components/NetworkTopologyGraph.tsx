@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import type { FederatedPeerRunResult, PeerCompositionResult } from '../core/peer-composer.ts';
 import type { TimelineStep } from '../core/trace-schema.ts';
 import type { AgentRunResult } from '../runtime/agent-runner.ts';
@@ -105,7 +105,7 @@ function statusBadgeText(status: 'idle' | 'pass' | 'fail' | 'active'): string {
   return 'READY';
 }
 
-export function NetworkTopologyGraph({
+export const NetworkTopologyGraph = memo(function NetworkTopologyGraph({
   liveSteps,
   result,
   peerComposed,
@@ -113,11 +113,16 @@ export function NetworkTopologyGraph({
 }: NetworkTopologyGraphProps) {
   const [selectedNode, setSelectedNode] = useState<NodeId>('causal_privacy_analyzer');
 
-  const stFront = getNodeStatus('repro_front_man', liveSteps, result, peerComposed);
-  const stAnalyzer = getNodeStatus('causal_privacy_analyzer', liveSteps, result, peerComposed);
-  const stBuilder = getNodeStatus('playwright_spec_builder', liveSteps, result, peerComposed);
-  const stGate = getNodeStatus('conformance_gatekeeper', liveSteps, result, peerComposed);
-  const stPeer = getNodeStatus('federated_peer', liveSteps, result, peerComposed);
+  const { stFront, stAnalyzer, stBuilder, stGate, stPeer } = useMemo(
+    () => ({
+      stFront: getNodeStatus('repro_front_man', liveSteps, result, peerComposed),
+      stAnalyzer: getNodeStatus('causal_privacy_analyzer', liveSteps, result, peerComposed),
+      stBuilder: getNodeStatus('playwright_spec_builder', liveSteps, result, peerComposed),
+      stGate: getNodeStatus('conformance_gatekeeper', liveSteps, result, peerComposed),
+      stPeer: getNodeStatus('federated_peer', liveSteps, result, peerComposed),
+    }),
+    [liveSteps, result, peerComposed]
+  );
 
   const deniedRawTrace = Boolean(
     result?.auditRun.slyDataEvents?.some(
@@ -441,4 +446,4 @@ export function NetworkTopologyGraph({
       </div>
     </div>
   );
-}
+});

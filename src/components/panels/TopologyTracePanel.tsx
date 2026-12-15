@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import type { FederatedPeerRunResult, PeerCompositionResult } from '../../core/peer-composer.js';
 import type { TimelineStep } from '../../core/trace-schema.js';
 import type { AgentRunResult } from '../../runtime/agent-runner.js';
@@ -14,7 +15,7 @@ export interface TopologyTracePanelProps {
   onRunSampleCheckout: () => void;
 }
 
-export function TopologyTracePanel({
+export const TopologyTracePanel = memo(function TopologyTracePanel({
   liveSteps,
   result,
   peerComposed,
@@ -124,4 +125,4 @@ export function TopologyTracePanel({
       )}
     </Panel>
   );
-}
+});
