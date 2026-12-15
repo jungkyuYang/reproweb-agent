@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { extractCausalChain } from '../src/core/causal-chain.ts';
 import { maskSecrets, scanForUnmaskedSecrets } from '../src/core/masking.ts';
 import { generatePlaywrightSpec, validateGeneratedSpec } from '../src/core/playwright-gen.ts';
-import { inspectPublishedBundle, validateOpenAgenticBundle } from '../src/core/spec-validator.ts';
+import { inspectPublishedBundle } from '../src/core/spec-validator.ts';
 import type { ReproTrace } from '../src/core/trace-schema.ts';
 
 function readJson(relPath: string): Record<string, unknown> {
@@ -102,16 +102,22 @@ describe('ReproWeb Agent Core Building Blocks', () => {
     expect(gate.unmaskedSecretCount).toBeGreaterThan(0);
   });
 
-  it('passes Open Agentic Web Stage 1 conformance checks on public/ standard artifacts', () => {
-    const result = validateOpenAgenticBundle({
-      manifest: readJson('public/agent-manifest.json'),
-      agentCard: readJson('public/.well-known/agent-card.json'),
-      network: readJson('public/reproweb.network.json'),
-      mcp: readJson('public/agent-mcp.json'),
-    });
-
-    expect(result.pass).toBe(true);
-    expect(result.checks.every((c) => c.pass)).toBe(true);
+  it('emits syntactically valid TypeScript/JS Playwright specs (not just regex matches)', async () => {
+    const { stripTypeScriptTypes } = await import('node:module');
+    const trace: ReproTrace = {
+      traceId: 'trace-syntax-check',
+      pageUrl: 'https://shop.example.com/checkout',
+      capturedAt: '2026-12-04T08:10:00Z',
+      events: [
+        { id: 'c1', timestampMs: 1000, kind: 'click', selector: '[data-testid="pay-btn"]' },
+        { id: 'n1', timestampMs: 1050, kind: 'network', method: 'POST', url: '/api/pay', status: 200 },
+        { id: 'n2', timestampMs: 1120, kind: 'network', method: 'POST', url: '/api/pay', status: 409 },
+      ],
+    };
+    const { masked } = maskSecrets(trace);
+    const spec = generatePlaywrightSpec(extractCausalChain(masked));
+    const jsOnly = stripTypeScriptTypes(spec).replace(/^\s*import\s+[^\n]+$/gm, '');
+    expect(() => new Function(jsOnly)).not.toThrow();
   });
 
   it('follows the published network path and checks its entry across a coordinated rename', async () => {

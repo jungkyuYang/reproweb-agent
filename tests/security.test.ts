@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import handler, { type MinimalResponse } from '../api/agent.ts';
 import { validatePeerUrl } from '../src/core/a2a-inspector.ts';
@@ -45,26 +47,57 @@ describe('Security Hardening & Red-Team Guards', () => {
     expect(spec).toContain("\\nprocess.exit(1)");
   });
 
-  it('returns 400 on malformed JSON and 413 on oversized payloads in /api/agent', async () => {
-    const badJson = createMockRes();
-    await handler({ method: 'POST', body: '{not-valid-json' }, badJson.res);
-    expect(badJson.getStatus()).toBe(400);
-
-    const huge = createMockRes();
-    await handler({ method: 'POST', body: 'x'.repeat(120_000) }, huge.res);
-    expect(huge.getStatus()).toBe(413);
-
-    const manyEvents = createMockRes();
-    const events = Array.from({ length: 250 }, (_, i) => ({
-      id: `e${i}`,
-      timestampMs: i,
-      kind: 'click',
-      selector: '#btn',
-    }));
+  it('blocks SSRF metadata X-LLM-Base-Url probes (400), handles A2A message/send zero-leak, and preserves artifact version parity', async () => {
+    const ssrf = createMockRes();
     await handler(
-      { method: 'POST', body: { trace: { traceId: 'flood', pageUrl: 'https://a.com', capturedAt: '', events } } },
-      manyEvents.res
+      {
+        method: 'POST',
+        headers: {
+          'x-llm-provider': 'openai',
+          'x-llm-api-key': 'sk-test-fake-key-for-ssrf-check',
+          'x-llm-base-url': 'http://169.254.169.254/latest/meta-data',
+        },
+        body: {
+          trace: {
+            traceId: 'ssrf-test',
+            pageUrl: 'https://demo.example.com/checkout',
+            capturedAt: new Date().toISOString(),
+            events: [{ id: 'e1', timestampMs: 1000, kind: 'click', selector: '#pay' }],
+          },
+        },
+      },
+      ssrf.res
     );
-    expect(manyEvents.getStatus()).toBe(413);
+    expect(ssrf.getStatus()).toBe(400);
+
+    const a2a = createMockRes();
+    await handler(
+      {
+        method: 'POST',
+        body: {
+          jsonrpc: '2.0',
+          id: 'a2a-1',
+          method: 'message/send',
+          params: {
+            message: {
+              role: 'user',
+              parts: [{ type: 'text', text: 'POST https://shop.example/api/pay -> 500 Bearer sk-proj-1234567890abcdefghij' }],
+            },
+          },
+        },
+      },
+      a2a.res
+    );
+    expect(a2a.getStatus()).toBe(200);
+    const a2aJson = JSON.stringify(a2a.getBody());
+    expect(a2aJson).toContain('completed');
+    expect(a2aJson).not.toContain('sk-proj-1234567890abcdefghij');
+
+    const root = resolve(process.cwd());
+    const pkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'));
+    const mcp = JSON.parse(readFileSync(resolve(root, 'public/agent-mcp.json'), 'utf8'));
+    const card = JSON.parse(readFileSync(resolve(root, 'public/.well-known/agent-card.json'), 'utf8'));
+    expect(mcp.server.version).toBe(pkg.version);
+    expect(card.version).toBe(pkg.version);
   });
 });

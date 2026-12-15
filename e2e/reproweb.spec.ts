@@ -99,3 +99,40 @@ test('WWAW 0.3 live conformance, declarative network run with sly_data & SHA-256
   expect(consoleErrors).toEqual([]);
   expect(pageErrors).toEqual([]);
 });
+
+test('responsive layout and toast geometry invariants hold across desktop and 390px mobile', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: '1-Click Full WWAW 0.3 Demo' }).click();
+  await expect(page.locator('.shield-mastery-pill')).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('.toast-banner')).toBeVisible();
+
+  const metrics = await page.evaluate(() => {
+    const overflowPx = Math.max(0, Math.round(document.documentElement.scrollWidth - window.innerWidth));
+    const tabViolations: string[] = [];
+    for (const tab of document.querySelectorAll<HTMLElement>('[role="tab"]')) {
+      const r = tab.getBoundingClientRect();
+      const pr = tab.parentElement?.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) continue;
+      if (tab.scrollWidth > tab.clientWidth + 1) {
+        tabViolations.push(`text-clipped:${tab.textContent?.trim()}`);
+      }
+      if (pr && r.right > pr.right + 1) {
+        tabViolations.push(`parent-overflow:${tab.textContent?.trim()}`);
+      }
+    }
+    const toast = document.querySelector<HTMLElement>('.toast-banner');
+    const tr = toast?.getBoundingClientRect();
+    const toastRadius = toast ? parseFloat(getComputedStyle(toast).borderRadius) : 0;
+    return {
+      overflowPx,
+      tabViolations,
+      toastRadius,
+      toastInBounds: tr ? tr.left >= 4 && tr.right <= window.innerWidth - 4 : false,
+    };
+  });
+
+  expect(metrics.overflowPx).toBe(0);
+  expect(metrics.tabViolations).toEqual([]);
+  expect(metrics.toastRadius).toBeLessThanOrEqual(20);
+  expect(metrics.toastInBounds).toBe(true);
+});

@@ -19,9 +19,9 @@ await page.getByText('Public bundle: 5/5 PASS').waitFor({ timeout: 10000 });
 await pause(2600);
 
 // 1. Highlight RFC 2119 BYOK / Mozilla Otari US & EU settings + 1-click Delete Saved Profile
-const providerSelect = page.getByLabel('LLM Provider');
-await providerSelect.scrollIntoViewIfNeeded();
-await providerSelect.selectOption('mozilla_otari');
+const otariPill = page.getByRole('radio', { name: 'Mozilla Otari' });
+await otariPill.scrollIntoViewIfNeeded();
+await otariPill.click();
 await pause(1800);
 await page.getByRole('button', { name: 'Delete Saved Profile' }).click();
 await pause(1000);

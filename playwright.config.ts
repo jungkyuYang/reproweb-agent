@@ -7,6 +7,10 @@ export default defineConfig({
     baseURL: 'http://localhost:4173',
     headless: true,
   },
+  projects: [
+    { name: 'desktop', use: { viewport: { width: 1280, height: 800 } } },
+    { name: 'mobile-390', use: { viewport: { width: 390, height: 844 } } },
+  ],
   webServer: {
     command: 'npm run preview -- --port 4173 --strictPort',
     url: 'http://localhost:4173',
