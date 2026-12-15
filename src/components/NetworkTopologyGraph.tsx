@@ -127,19 +127,27 @@ export function NetworkTopologyGraph({
   const redactionCount = result?.auditRun.totalRedactions ?? null;
   const activeMeta = NODE_DETAILS[selectedNode];
 
+  const handleNodeKey = (id: NodeId) => (e: React.KeyboardEvent<SVGGElement>) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      setSelectedNode(id);
+    }
+  };
+
   return (
     <div className="topology-box" aria-label="Interactive WWAW MVP 0.3 Agent Network Topology">
       <div className="topology-head">
         <strong>Live WWAW 0.3 Network Topology &amp; sly_data Vault Boundary</strong>
-        <span className="muted">Click any node to inspect policy</span>
+        <span className="muted">Click or press Enter on any node to inspect policy</span>
       </div>
 
-      <svg
-        className="topology-svg"
-        viewBox="0 0 760 286"
-        role="img"
-        aria-label="Declarative WWAW 0.3 agent graph showing local sly_data vault isolation, denied raw_trace boundary, and optional federated peer composition"
-      >
+      <div className="topology-scroll">
+        <svg
+          className="topology-svg"
+          viewBox="0 0 760 286"
+          role="group"
+          aria-label="Interactive WWAW 0.3 agent graph showing local sly_data vault isolation, denied raw_trace boundary, and optional federated peer composition"
+        >
         <defs>
           <marker id="arrow-cyan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
             <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
@@ -192,7 +200,12 @@ export function NetworkTopologyGraph({
         {/* Node 2: causal_privacy_analyzer (inside Vault boundary!) */}
         <g
           className="topo-node"
+          role="button"
+          tabIndex={0}
+          aria-pressed={selectedNode === 'causal_privacy_analyzer'}
+          aria-label="Inspect causal_privacy_analyzer security policy"
           onClick={() => setSelectedNode('causal_privacy_analyzer')}
+          onKeyDown={handleNodeKey('causal_privacy_analyzer')}
           style={{ cursor: 'pointer' }}
         >
           <rect
@@ -240,7 +253,12 @@ export function NetworkTopologyGraph({
         {/* Node 1: repro_front_man */}
         <g
           className="topo-node"
+          role="button"
+          tabIndex={0}
+          aria-pressed={selectedNode === 'repro_front_man'}
+          aria-label="Inspect repro_front_man security policy"
           onClick={() => setSelectedNode('repro_front_man')}
+          onKeyDown={handleNodeKey('repro_front_man')}
           style={{ cursor: 'pointer' }}
         >
           <rect
@@ -273,7 +291,12 @@ export function NetworkTopologyGraph({
         {/* Node 3: playwright_spec_builder */}
         <g
           className="topo-node"
+          role="button"
+          tabIndex={0}
+          aria-pressed={selectedNode === 'playwright_spec_builder'}
+          aria-label="Inspect playwright_spec_builder security policy"
           onClick={() => setSelectedNode('playwright_spec_builder')}
+          onKeyDown={handleNodeKey('playwright_spec_builder')}
           style={{ cursor: 'pointer' }}
         >
           <rect
@@ -310,7 +333,12 @@ export function NetworkTopologyGraph({
         {/* Node 4: conformance_gatekeeper */}
         <g
           className="topo-node"
+          role="button"
+          tabIndex={0}
+          aria-pressed={selectedNode === 'conformance_gatekeeper'}
+          aria-label="Inspect conformance_gatekeeper security policy"
           onClick={() => setSelectedNode('conformance_gatekeeper')}
+          onKeyDown={handleNodeKey('conformance_gatekeeper')}
           style={{ cursor: 'pointer' }}
         >
           <rect
@@ -356,7 +384,12 @@ export function NetworkTopologyGraph({
         {/* Node 5: Dynamic Federated Peer */}
         <g
           className="topo-node"
+          role="button"
+          tabIndex={0}
+          aria-pressed={selectedNode === 'federated_peer'}
+          aria-label="Inspect federated peer security policy"
           onClick={() => setSelectedNode('federated_peer')}
+          onKeyDown={handleNodeKey('federated_peer')}
           style={{ cursor: 'pointer' }}
         >
           <rect
@@ -370,7 +403,7 @@ export function NetworkTopologyGraph({
             strokeWidth={selectedNode === 'federated_peer' ? 2.4 : 1.5}
             strokeDasharray={peerComposed ? undefined : '5 4'}
           />
-          <text x="560" y="36" fill={peerComposed ? '#7dd3fc' : '#94a3b8'} fontSize="11" fontWeight="700">
+          <text x="560" y="36" fill={peerComposed ? '#7dd3fc' : '#cbd5e1'} fontSize="11" fontWeight="700">
             {peerComposed ? `Peer: ${peerComposed.networkName}` : 'Federated WWAW Peer'}
           </text>
           <text x="560" y="52" fill="#93a4bd" fontSize="9.3">
@@ -378,7 +411,7 @@ export function NetworkTopologyGraph({
               ? `Entry: ${peerComposed.frontMan} (${peerComposed.nodeNames.length} nodes)`
               : 'Compose in Panel 4 to attach'}
           </text>
-          <text x="560" y="68" fill={peerComposed ? '#86efac' : '#64748b'} fontSize="9.2" fontWeight="600">
+          <text x="560" y="68" fill={peerComposed ? '#86efac' : '#94a3b8'} fontSize="9.2" fontWeight="600">
             {peerComposed ? 'Consent ✓ · BYOK=NO · sly=NO' : 'Consent-Gated · Injection Scanned'}
           </text>
           <rect x="560" y="78" width="112" height="20" rx="5" fill="#0b1120" stroke={statusStroke(stPeer, false)} />
@@ -386,7 +419,8 @@ export function NetworkTopologyGraph({
             {federatedRun ? 'EXECUTED ✓' : peerComposed ? 'COMPOSED ✓' : 'DETACHED'}
           </text>
         </g>
-      </svg>
+        </svg>
+      </div>
 
       <div className="topology-inspector" role="region" aria-label="Selected Agent Node Contract">
         <div className="topology-inspector-head">

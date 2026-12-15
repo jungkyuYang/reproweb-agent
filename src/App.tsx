@@ -824,22 +824,25 @@ export function App() {
               <button
                 type="button"
                 className="ghost-btn"
-                disabled={!activeSpecCode}
+                disabled={!activeSpecCode || tamperSimulated}
+                title={tamperSimulated ? 'Restore authentic spec before copying' : undefined}
                 onClick={() => void handleCopySpec()}
               >
-                {copied ? 'Copied!' : 'Copy .spec.ts'}
+                {tamperSimulated ? 'Copy Blocked' : copied ? 'Copied!' : 'Copy .spec.ts'}
               </button>
               <button
                 type="button"
                 className="ghost-btn"
-                disabled={!activeSpecCode}
+                disabled={!activeSpecCode || tamperSimulated}
+                title={tamperSimulated ? 'Restore authentic spec before downloading' : undefined}
                 onClick={() =>
                   result &&
                   activeSpecCode &&
+                  !tamperSimulated &&
                   handleDownload(`${result.auditRun.runId}.spec.ts`, activeSpecCode, 'text/typescript')
                 }
               >
-                Download .spec.ts
+                {tamperSimulated ? 'Download Blocked (Tampered)' : 'Download .spec.ts'}
               </button>
               <button
                 type="button"

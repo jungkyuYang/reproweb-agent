@@ -615,8 +615,15 @@ body {
   font-size: 0.8rem;
 }
 
+.topology-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 8px;
+}
+
 .topology-svg {
   width: 100%;
+  min-width: 580px;
   height: auto;
   display: block;
   border-radius: 8px;
@@ -626,6 +633,15 @@ body {
 
 .topo-node:hover rect {
   filter: brightness(1.12);
+}
+
+.topo-node:focus-visible {
+  outline: none;
+}
+
+.topo-node:focus-visible rect {
+  stroke: #38bdf8;
+  stroke-width: 3;
 }
 
 .topology-inspector {
