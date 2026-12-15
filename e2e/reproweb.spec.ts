@@ -38,8 +38,13 @@ test('WWAW 0.3 live conformance, declarative network run with sly_data & SHA-256
 
   await page.goto('/');
 
-  // 1. Live WWAW 0.3 public bundle checks (5/5)
+  // 1. Live WWAW 0.3 public bundle checks (5/5) + Panel 1 input mode tabs
   await expect(page.getByText('Public bundle: 5/5 PASS')).toBeVisible();
+  await page.getByRole('tab', { name: 'Paste Bug Log' }).click();
+  await expect(page.getByRole('button', { name: 'Parse & Run Real Bug Log' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Fixtures & JSON' }).click();
+  await expect(page.locator('#trace-json')).toBeVisible();
+  await page.getByRole('tab', { name: 'Live Race Trigger' }).click();
 
   // 2. Trigger live double-click fetch race and verify declarative graph + sly_data + SHA-256 seal
   const livePayBtn = page.getByRole('button', { name: 'Pay $49 (Double-Click)' });

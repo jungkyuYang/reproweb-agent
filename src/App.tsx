@@ -72,6 +72,7 @@ export function App() {
   const [runningShowcase, setRunningShowcase] = useState(false);
 
   const [specTab, setSpecTab] = useState<'final' | 'draft'>('final');
+  const [inputTab, setInputTab] = useState<'live' | 'log' | 'fixtures'>('live');
   const liveClicksRef = useRef<Array<{ ts: number; status: number }>>([]);
   const [includeDemoSecret, setIncludeDemoSecret] = useState(true);
   const [liveStatus, setLiveStatus] = useState<string>(
@@ -547,84 +548,122 @@ export function App() {
             <span className="muted">Zero-Leak Local First</span>
           </div>
 
-          <div className="live-sandbox-box">
-            <div className="live-sandbox-row">
-              <div>
-                <strong>Interactive Fetch Race Trigger</strong>
-                <p className="muted" role="status" aria-live="polite">
-                  {liveStatus}
-                </p>
-                <label className="muted" style={{ display: 'inline-flex', gap: '6px', marginTop: '4px' }}>
-                  <input
-                    type="checkbox"
-                    checked={includeDemoSecret}
-                    onChange={(e) => setIncludeDemoSecret(e.target.checked)}
-                  />
-                  Inject synthetic demo Bearer header (tests local sly_data redaction)
-                </label>
-              </div>
-              <button
-                id="live-pay-btn"
-                type="button"
-                className="trigger-btn"
-                disabled={running}
-                onClick={() => void handleLivePayClick()}
-              >
-                Pay $49 (Double-Click)
-              </button>
-            </div>
-          </div>
-
-          <div className="live-sandbox-box">
-            <label className="field-label" htmlFor="raw-bug-log">
-              Or Paste Any Real Stack Trace / Network Error (Auto-Parsed + Zero-Leak Redacted)
-            </label>
-            <textarea
-              id="raw-bug-log"
-              className="code-input"
-              style={{ minHeight: '78px', marginBottom: '8px' }}
-              placeholder="e.g. https://shop.example.com/cart #submit-order POST /api/orders 500 TypeError: Cannot read properties of undefined (reading 'id') Bearer sk-proj-1234567890abcdef"
-              value={rawBugLog}
-              onChange={(e) => setRawBugLog(e.target.value)}
-              spellCheck={false}
-            />
+          <div className="tab-row" role="tablist" aria-label="Bug trace input mode">
             <button
               type="button"
-              className="ghost-btn"
-              disabled={running}
-              onClick={() => void handleParseAndRunRawLog()}
+              role="tab"
+              aria-selected={inputTab === 'live'}
+              className={`tab-btn ${inputTab === 'live' ? 'active' : ''}`}
+              onClick={() => setInputTab('live')}
             >
-              Parse &amp; Run Real Bug Log
+              Live Race Trigger
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={inputTab === 'log'}
+              className={`tab-btn ${inputTab === 'log' ? 'active' : ''}`}
+              onClick={() => setInputTab('log')}
+            >
+              Paste Bug Log
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={inputTab === 'fixtures'}
+              className={`tab-btn ${inputTab === 'fixtures' ? 'active' : ''}`}
+              onClick={() => setInputTab('fixtures')}
+            >
+              Fixtures &amp; JSON
             </button>
           </div>
 
-          <div className="fixture-list">
-            {SAMPLE_TRACE_FIXTURES.map((fx) => (
-              <button
-                key={fx.id}
-                type="button"
-                className={`fixture-card ${selectedFixtureId === fx.id ? 'active' : ''}`}
-                onClick={() => handleSelectFixture(fx.id)}
-              >
-                <div className="fixture-title">
-                  <strong>{fx.label}</strong>
-                  <span className="chip">{fx.badge}</span>
+          {inputTab === 'live' && (
+            <div className="live-sandbox-box">
+              <div className="live-sandbox-row">
+                <div>
+                  <strong>Interactive Fetch Race Trigger</strong>
+                  <p className="muted" role="status" aria-live="polite">
+                    {liveStatus}
+                  </p>
+                  <label className="muted" style={{ display: 'inline-flex', gap: '6px', marginTop: '4px' }}>
+                    <input
+                      type="checkbox"
+                      checked={includeDemoSecret}
+                      onChange={(e) => setIncludeDemoSecret(e.target.checked)}
+                    />
+                    Inject synthetic demo Bearer header (tests local sly_data redaction)
+                  </label>
                 </div>
-                <p>{fx.description}</p>
-              </button>
-            ))}
-          </div>
+                <button
+                  id="live-pay-btn"
+                  type="button"
+                  className="trigger-btn"
+                  disabled={running}
+                  onClick={() => void handleLivePayClick()}
+                >
+                  Pay $49 (Double-Click)
+                </button>
+              </div>
+            </div>
+          )}
 
-          <label className="field-label" htmlFor="trace-json">
-            ReproSnap Trace JSON
-          </label>
-          <textarea
-            id="trace-json"
-            className="code-input"
-            value={traceJson}
-            onChange={(e) => setTraceJson(e.target.value)}
-            spellCheck={false}
-          />
+          {inputTab === 'log' && (
+            <div className="live-sandbox-box">
+              <label className="field-label" htmlFor="raw-bug-log">
+                Or Paste Any Real Stack Trace / Network Error (Auto-Parsed + Zero-Leak Redacted)
+              </label>
+              <textarea
+                id="raw-bug-log"
+                className="code-input"
+                style={{ minHeight: '78px', marginBottom: '8px' }}
+                placeholder="e.g. https://shop.example.com/cart #submit-order POST /api/orders 500 TypeError: Cannot read properties of undefined (reading 'id') Bearer sk-proj-1234567890abcdef"
+                value={rawBugLog}
+                onChange={(e) => setRawBugLog(e.target.value)}
+                spellCheck={false}
+              />
+              <button
+                type="button"
+                className="ghost-btn"
+                disabled={running}
+                onClick={() => void handleParseAndRunRawLog()}
+              >
+                Parse &amp; Run Real Bug Log
+              </button>
+            </div>
+          )}
+
+          {inputTab === 'fixtures' && (
+            <>
+              <div className="fixture-list">
+                {SAMPLE_TRACE_FIXTURES.map((fx) => (
+                  <button
+                    key={fx.id}
+                    type="button"
+                    className={`fixture-card ${selectedFixtureId === fx.id ? 'active' : ''}`}
+                    onClick={() => handleSelectFixture(fx.id)}
+                  >
+                    <div className="fixture-title">
+                      <strong>{fx.label}</strong>
+                      <span className="chip">{fx.badge}</span>
+                    </div>
+                    <p>{fx.description}</p>
+                  </button>
+                ))}
+              </div>
+
+              <label className="field-label" htmlFor="trace-json">
+                ReproSnap Trace JSON
+              </label>
+              <textarea
+                id="trace-json"
+                className="code-input"
+                value={traceJson}
+                onChange={(e) => setTraceJson(e.target.value)}
+                spellCheck={false}
+              />
+            </>
+          )}
 
           <div className="byok-box">
             <div className="byok-head">
