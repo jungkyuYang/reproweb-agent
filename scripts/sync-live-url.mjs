@@ -24,6 +24,13 @@ if (!verifyOnly) {
     const netName = manifest.linking.exports[0].network || 'reproweb';
     manifest.linking.exports[0].url = `${origin}/${netName}`;
   }
+  if (Array.isArray(manifest.linking?.imports)) {
+    for (const imp of manifest.linking.imports) {
+      if (typeof imp.manifest === 'string' && imp.manifest.startsWith('./')) {
+        imp.url = `${origin}/${imp.manifest.slice(2)}`;
+      }
+    }
+  }
   writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
 
   const card = JSON.parse(readFileSync(cardPath, 'utf8'));
@@ -35,6 +42,13 @@ if (!verifyOnly) {
   if (Array.isArray(links.exports) && links.exports[0]) {
     const netName = links.exports[0].network || 'reproweb';
     links.exports[0].url = `${origin}/${netName}`;
+  }
+  if (Array.isArray(links.imports)) {
+    for (const imp of links.imports) {
+      if (typeof imp.manifest === 'string' && imp.manifest.startsWith('./')) {
+        imp.url = `${origin}/${imp.manifest.slice(2)}`;
+      }
+    }
   }
   writeFileSync(linksPath, `${JSON.stringify(links, null, 2)}\n`, 'utf8');
 

@@ -99,5 +99,16 @@ describe('Security Hardening & Red-Team Guards', () => {
     const card = JSON.parse(readFileSync(resolve(root, 'public/.well-known/agent-card.json'), 'utf8'));
     expect(mcp.server.version).toBe(pkg.version);
     expect(card.version).toBe(pkg.version);
+
+    // MCP tools/list runtime schema must stay 1-for-1 synchronized with public/agent-mcp.json
+    const listRes = createMockRes();
+    await handler({ method: 'POST', body: { jsonrpc: '2.0', id: 'list-1', method: 'tools/list' } }, listRes.res);
+    expect(listRes.getStatus()).toBe(200);
+    const runtimeTools = ((listRes.getBody() as { result?: { tools?: Array<{ name: string; inputSchema?: { required?: string[] } }> } }).result?.tools) || [];
+    expect(runtimeTools.map((t) => t.name)).toEqual(mcp.tools.map((t: { name: string }) => t.name));
+    for (const staticTool of mcp.tools as Array<{ name: string; inputSchema?: { required?: string[] } }>) {
+      const rt = runtimeTools.find((t) => t.name === staticTool.name);
+      expect(rt?.inputSchema?.required ?? []).toEqual(staticTool.inputSchema?.required ?? []);
+    }
   });
 });
