@@ -46,6 +46,10 @@ export function parseRawBugLogToTrace(
     const method = (m[1] ?? 'GET').toUpperCase();
     const url = m[2] ?? '/api/unknown';
     const status = m[3] ? Number(m[3]) : 500;
+    const matchIndex = m.index ?? 0;
+    const lineStart = text.lastIndexOf('\n', matchIndex) + 1;
+    const lineEndIdx = text.indexOf('\n', matchIndex);
+    const fullLine = text.slice(lineStart, lineEndIdx === -1 ? text.length : lineEndIdx).trim();
     events.push({
       id: `log-ev-${seq++}`,
       timestampMs: (ts += 90),
@@ -54,6 +58,7 @@ export function parseRawBugLogToTrace(
       url,
       status,
       message: m[0].slice(0, 240),
+      ...(fullLine && fullLine !== m[0] ? { payload: fullLine.slice(0, 400) } : {}),
     });
   }
 
@@ -64,7 +69,7 @@ export function parseRawBugLogToTrace(
   const runtimeErrorRegex =
     /(?:TypeError|ReferenceError|RangeError|SyntaxError|Error:|Uncaught|Unhandled|Conflict|409|500|502|503|401|403|429)/i;
   const credentialRegex =
-    /(?:Authorization:|Bearer\s+|eyJ[A-Za-z0-9_-]+\.|sk-(?:proj-|ant-)?|AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/i;
+    /(?:Authorization:|Bearer\s+|eyJ[A-Za-z0-9_-]+\.|sk-(?:proj-|ant-|svcacct-)?|AIza[0-9A-Za-z_-]{20,}|AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9_]{16,}|glpat-[A-Za-z0-9_-]{12,}|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/i;
 
   const lines = text
     .split(/\r?\n/)
