@@ -952,6 +952,93 @@ input {
   color: #dcfce7;
 }
 
+/* Segmented BYOK Provider Pills (replaces native OS <select> dropdown) */
+.provider-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.provider-pill {
+  min-height: 36px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: #0b1120;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color 0.14s ease,
+    background-color 0.14s ease,
+    color 0.14s ease,
+    transform 0.1s ease;
+}
+
+.provider-pill:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.provider-pill.active,
+.provider-pill[aria-checked='true'] {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: var(--accent);
+  color: #e0f2fe;
+}
+
+.provider-pill:active {
+  transform: scale(0.97);
+}
+
+.sandbox-active-note {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.sandbox-active-note code {
+  color: #86efac;
+  font-family: 'JetBrains Mono', Consolas, monospace;
+}
+
+/* Unified Thin Dark Scrollbars */
+html,
+.code-output,
+.code-input,
+.topology-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.32);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(56, 189, 248, 0.65);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
 @media (max-width: 720px) {
   .shield-mastery-pill {
     margin-left: 0;

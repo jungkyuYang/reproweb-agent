@@ -219,35 +219,56 @@ export function CaptureByokPanel({
         <p className="muted" style={{ margin: '0 0 8px' }}>
           Stored in sessionStorage only · sent strictly via HTTP headers (never in URLs) · never sent to peer sites.
         </p>
-        <div className="byok-row">
-          <select
-            aria-label="LLM Provider"
-            value={byok.provider}
-            onChange={(e) => {
-              const nextProvider = e.target.value as LlmProviderId;
-              onUpdateByok({
-                provider: nextProvider,
-                model: DEFAULT_MODELS[nextProvider],
-                apiKey: '',
-                baseUrl: DEFAULT_BASE_URLS[nextProvider],
-              });
-            }}
-          >
-            <option value="sandbox_fallback">Deterministic Sandbox (Free, No Key)</option>
-            <option value="mozilla_otari">Mozilla Otari Router (BYOK)</option>
-            <option value="openai">OpenAI (BYOK)</option>
-            <option value="anthropic">Anthropic (BYOK)</option>
-            <option value="gemini">Google Gemini (BYOK, x-goog-api-key header)</option>
-          </select>
+        <div
+          className="provider-pills"
+          role="radiogroup"
+          aria-label="LLM Provider"
+        >
+          {(
+            [
+              { id: 'sandbox_fallback', label: 'Sandbox (Free)' },
+              { id: 'mozilla_otari', label: 'Mozilla Otari' },
+              { id: 'openai', label: 'OpenAI' },
+              { id: 'anthropic', label: 'Anthropic' },
+              { id: 'gemini', label: 'Gemini' },
+            ] as const
+          ).map((item) => {
+            const active = byok.provider === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                className={`provider-pill ${active ? 'active' : ''}`}
+                onClick={() => {
+                  onUpdateByok({
+                    provider: item.id,
+                    model: DEFAULT_MODELS[item.id],
+                    apiKey: '',
+                    baseUrl: DEFAULT_BASE_URLS[item.id],
+                  });
+                }}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+        {byok.provider === 'sandbox_fallback' ? (
+          <p className="sandbox-active-note">
+            Active runtime: <code>{byok.model}</code> · 100% local · $0 · no API key required
+          </p>
+        ) : (
           <input
             type="text"
+            className="key-input"
             aria-label="Model ID"
             placeholder="Model (e.g. openai/gpt-4o-mini)"
             value={byok.model}
             onChange={(e) => onUpdateByok({ model: e.target.value })}
-            disabled={byok.provider === 'sandbox_fallback'}
           />
-        </div>
+        )}
         {byok.provider !== 'sandbox_fallback' && (
           <>
             <input

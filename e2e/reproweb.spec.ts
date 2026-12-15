@@ -65,11 +65,11 @@ test('WWAW 0.3 live conformance, declarative network run with sly_data & SHA-256
   await expect(page.getByRole('button', { name: 'Seal Verified ✓' })).toBeVisible();
 
   // 3. Verify BYOK RFC 2119 MUST: missing key halts with setup error + profile delete works
-  await page.getByLabel('LLM Provider').selectOption('mozilla_otari');
+  await page.getByRole('radio', { name: 'Mozilla Otari' }).click();
   await page.getByRole('button', { name: 'Run Declarative Diagnostic Network' }).click();
   await expect(page.getByRole('alert')).toContainText('API key required');
   await page.getByRole('button', { name: 'Delete Saved Profile' }).click();
-  await expect(page.getByLabel('LLM Provider')).toHaveValue('sandbox_fallback');
+  await expect(page.getByRole('radio', { name: 'Sandbox (Free)' })).toHaveAttribute('aria-checked', 'true');
 
   // 4. Verify WWAW 0.3 Consent-Gated Federated Specialist Peer Composition + Hostile Peer Defense + A2A Card
   await page.getByRole('button', { name: 'Discover Peer (WWAW 0.3)' }).click();
