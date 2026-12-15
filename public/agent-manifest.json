@@ -49,7 +49,16 @@
         "url": "https://reproweb-agent.vercel.app/reproweb"
       }
     ],
-    "imports": [],
+    "imports": [
+      {
+        "network": "remediation_advisor",
+        "front_man": "patch_architect",
+        "manifest": "./peers/remediation-advisor/agent-manifest.json",
+        "url": "https://reproweb-agent.vercel.app/peers/remediation-advisor/agent-manifest.json",
+        "consent_required": true,
+        "sly_data_forwarded": false
+      }
+    ],
     "link_updates": {
       "mode": "browser-local"
     }

@@ -120,16 +120,18 @@ export function generatePlaywrightSpec(summary: CausalSummary): string {
 
   lines.push('');
 
+  const sanitizeComment = (text: string): string => text.replace(/[\r\n\u2028\u2029]+/g, ' ').slice(0, 180);
+
   if (dup) {
     lines.push(
-      `  // Guardrail: prevent duplicate ${dup.method} requests observed (${dup.count}x) to ${dup.url}`,
+      `  // Guardrail: prevent duplicate ${sanitizeComment(dup.method)} requests observed (${dup.count}x) to ${sanitizeComment(dup.url)}`,
       '  expect(observedCalls).toBe(1);'
     );
   }
 
   if (failedNet.length > 0) {
     lines.push(
-      `  // Guardrail: observed HTTP ${summary.primaryFailure?.status ?? failedNet[0]?.status} failure on ${summary.primaryFailure?.url ?? failedNet[0]?.url ?? 'endpoint'}`,
+      `  // Guardrail: observed HTTP ${summary.primaryFailure?.status ?? failedNet[0]?.status} failure on ${sanitizeComment(summary.primaryFailure?.url ?? failedNet[0]?.url ?? 'endpoint')}`,
       '  expect(failedResponses).toEqual([]);'
     );
   }

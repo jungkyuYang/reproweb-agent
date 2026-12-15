@@ -1,3 +1,5 @@
+import { isBlockedPrivateHost, isBrowserLocalDevRuntime, isLoopbackHostname } from './url-security.js';
+
 export interface A2APeerReport {
   targetUrl: string;
   compatible: boolean;
@@ -79,16 +81,15 @@ export function validatePeerUrl(rawUrl: string): string {
     throw new Error('Invalid URL format. Provide a full https:// origin.');
   }
 
-  const isLocalDev =
-    parsed.protocol === 'http:' &&
-    (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1');
+  const allowLocalDev = isBrowserLocalDevRuntime();
+  const isLocalDev = allowLocalDev && parsed.protocol === 'http:' && isLoopbackHostname(parsed.hostname);
 
   if (parsed.protocol !== 'https:' && !isLocalDev) {
     throw new Error('Blocked unsafe protocol. Only https:// origins (or http://localhost in dev) are permitted.');
   }
 
-  // Block cloud metadata & link-local SSRF targets
-  if (/^(169\.254\.|10\.|192\.168\.|0\.0\.0\.0)/.test(parsed.hostname)) {
+  // Block cloud metadata, RFC1918, IPv6 private/loopback & link-local SSRF targets
+  if (isBlockedPrivateHost(parsed.hostname, isLocalDev)) {
     throw new Error('Blocked private or link-local network host.');
   }
 
@@ -101,6 +102,8 @@ export function validatePeerUrl(rawUrl: string): string {
 export async function fetchAndInspectA2APeer(originUrl: string): Promise<A2APeerReport> {
   const cardUrl = validatePeerUrl(originUrl);
   const response = await fetch(cardUrl, {
+    credentials: 'omit',
+    redirect: 'error',
     signal: AbortSignal.timeout(8000),
   });
   if (!response.ok) {

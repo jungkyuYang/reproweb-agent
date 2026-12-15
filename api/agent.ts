@@ -1,14 +1,18 @@
 import { computeAuditSealSha256, verifyAuditSealSha256 } from '../src/core/audit-seal.js';
 import { extractCausalChain } from '../src/core/causal-chain.js';
+import { neutralizePromptInjectionInObject } from '../src/core/injection-guard.js';
 import { parseRawBugLogToTrace } from '../src/core/log-parser.js';
 import { maskSecrets } from '../src/core/masking.js';
 import { generatePlaywrightSpec, validateGeneratedSpec } from '../src/core/playwright-gen.js';
 import { validateOpenAgenticBundle } from '../src/core/spec-validator.js';
 import type { ReproTrace } from '../src/core/trace-schema.js';
+import { SERVER_ALLOWED_LLM_HOSTS } from '../src/core/url-security.js';
 import {
+  ByokSetupError,
   DEFAULT_BYOK_CONFIG,
   DEFAULT_MODELS,
   requestRemediationAdvice,
+  validateRouterBaseUrl,
   type ByokConfig,
   type LlmProviderId,
 } from '../src/runtime/byok-router.js';
@@ -118,19 +122,46 @@ function getHeader(headers: MinimalRequest['headers'], name: string): string | u
 }
 
 function buildByokFromHeaders(headers: MinimalRequest['headers']): ByokConfig {
+  const rawProviderHeader = getHeader(headers, 'x-llm-provider')?.trim().toLowerCase();
   const apiKey = getHeader(headers, 'x-llm-api-key')?.trim() ?? '';
-  if (!apiKey) return DEFAULT_BYOK_CONFIG;
+  const baseUrlHeader = getHeader(headers, 'x-llm-base-url')?.trim();
 
-  const rawProvider = getHeader(headers, 'x-llm-provider')?.trim().toLowerCase() ?? 'mozilla_otari';
+  if (!rawProviderHeader && !apiKey) return DEFAULT_BYOK_CONFIG;
+
+  const rawProvider = rawProviderHeader ?? 'mozilla_otari';
+  if (rawProvider === 'sandbox_fallback') return DEFAULT_BYOK_CONFIG;
+
   const validProviders: LlmProviderId[] = ['mozilla_otari', 'openai', 'anthropic', 'gemini'];
-  const provider: LlmProviderId = validProviders.includes(rawProvider as LlmProviderId)
-    ? (rawProvider as LlmProviderId)
-    : 'mozilla_otari';
+  if (!validProviders.includes(rawProvider as LlmProviderId)) {
+    throw new ByokSetupError(`Unsupported X-LLM-Provider "${rawProvider}". Use mozilla_otari, openai, anthropic, gemini, or sandbox_fallback.`);
+  }
+  const provider = rawProvider as LlmProviderId;
+
+  if (!apiKey) {
+    throw new ByokSetupError(`Missing X-LLM-API-Key header for BYOK provider "${provider}".`);
+  }
+
+  let validatedBaseUrl: string | undefined;
+  if (baseUrlHeader) {
+    validatedBaseUrl = validateRouterBaseUrl(baseUrlHeader, {
+      allowLocalDev: false,
+      allowedHosts: SERVER_ALLOWED_LLM_HOSTS,
+    });
+  }
 
   const model = getHeader(headers, 'x-llm-model')?.trim() || DEFAULT_MODELS[provider];
-  const baseUrl = getHeader(headers, 'x-llm-base-url')?.trim();
 
-  return { provider, model, apiKey, baseUrl };
+  return { provider, model, apiKey, baseUrl: validatedBaseUrl };
+}
+
+function isValidReproTrace(candidate: unknown): candidate is ReproTrace {
+  if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) return false;
+  const obj = candidate as Record<string, unknown>;
+  if (typeof obj.traceId !== 'string' || !obj.traceId.trim()) return false;
+  if (!Array.isArray(obj.events)) return false;
+  return obj.events.every(
+    (ev) => ev !== null && typeof ev === 'object' && !Array.isArray(ev) && typeof (ev as Record<string, unknown>).kind === 'string'
+  );
 }
 
 async function runCoreDiagnosis(
@@ -139,11 +170,16 @@ async function runCoreDiagnosis(
   byok: ByokConfig
 ) {
   const { masked, totalRedactions, findings } = maskSecrets(rawTrace);
-  const causalSummary = extractCausalChain(masked, windowMs);
+  const injectionClean = neutralizePromptInjectionInObject(masked);
+  const causalSummary = extractCausalChain(injectionClean.sanitized, windowMs);
   const hasDuplicateRace = causalSummary.duplicateRequests.length > 0;
 
   const isByok = byok.provider !== 'sandbox_fallback';
-  let advice = await requestRemediationAdvice(causalSummary, byok, { includeSpec: isByok });
+  const serverUrlPolicy = { allowLocalDev: false, allowedHosts: SERVER_ALLOWED_LLM_HOSTS };
+  let advice = await requestRemediationAdvice(causalSummary, byok, {
+    includeSpec: isByok,
+    urlValidation: serverUrlPolicy,
+  });
   let generatedSpec = advice.specCode ?? generatePlaywrightSpec(causalSummary);
   let gateReport = validateGeneratedSpec(generatedSpec, {
     requireNetworkRaceGuard: hasDuplicateRace,
@@ -155,6 +191,7 @@ async function runCoreDiagnosis(
     advice = await requestRemediationAdvice(causalSummary, byok, {
       includeSpec: true,
       gateFeedback: gateReport.reasons,
+      urlValidation: serverUrlPolicy,
     });
     generatedSpec = advice.specCode ?? generatePlaywrightSpec(causalSummary);
     gateReport = validateGeneratedSpec(generatedSpec, {
@@ -182,6 +219,7 @@ async function runCoreDiagnosis(
       mode: advice.providerUsed === 'sandbox_fallback' ? 'sandbox_fallback' : 'byok',
       verdict,
       totalRedactions,
+      promptInjectionsNeutralized: injectionClean.count,
       unmaskedSecretCount: gateReport.unmaskedSecretCount,
       redactionRulesTriggered: findings.length,
       auditSealSha256,
@@ -246,34 +284,60 @@ export default async function handler(req: MinimalRequest, res: MinimalResponse)
 
   let body: Record<string, unknown>;
   try {
+    let parsedBody: unknown;
     if (typeof req.body === 'string') {
-      if (req.body.length > MAX_BODY_BYTES) {
+      if (Buffer.byteLength(req.body, 'utf8') > MAX_BODY_BYTES) {
         res.status(413).json({ error: 'Payload too large (max 100KB).' });
         return;
       }
-      body = JSON.parse(req.body) as Record<string, unknown>;
+      parsedBody = JSON.parse(req.body);
     } else {
       const serialized = JSON.stringify(req.body ?? {});
-      if (serialized.length > MAX_BODY_BYTES) {
+      if (Buffer.byteLength(serialized, 'utf8') > MAX_BODY_BYTES) {
         res.status(413).json({ error: 'Payload too large (max 100KB).' });
         return;
       }
-      body = (req.body ?? {}) as Record<string, unknown>;
+      parsedBody = req.body ?? {};
     }
+    if (!parsedBody || typeof parsedBody !== 'object' || Array.isArray(parsedBody)) {
+      res.status(400).json({ error: 'JSON body must be an object.' });
+      return;
+    }
+    body = parsedBody as Record<string, unknown>;
   } catch {
     res.status(400).json({ error: 'Malformed JSON body.' });
     return;
   }
 
-  const byok = buildByokFromHeaders(req.headers);
+  let byok: ByokConfig;
+  try {
+    byok = buildByokFromHeaders(req.headers);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Invalid BYOK header configuration.';
+    if (body.jsonrpc === '2.0') {
+      res.status(200).json({
+        jsonrpc: '2.0',
+        id: body.id ?? null,
+        error: { code: -32602, message },
+      });
+      return;
+    }
+    res.status(400).json({ error: message });
+    return;
+  }
 
   // Real MCP 2025-03-26 Streamable HTTP JSON-RPC 2.0 routing
   if (body.jsonrpc === '2.0' && typeof body.method === 'string') {
     const rpcId = body.id ?? null;
     const method = body.method;
 
-    if (method === 'notifications/initialized') {
+    if (method.startsWith('notifications/')) {
       res.status(202).end();
+      return;
+    }
+
+    if (method === 'ping') {
+      res.status(200).json({ jsonrpc: '2.0', id: rpcId, result: {} });
       return;
     }
 
@@ -354,16 +418,8 @@ export default async function handler(req: MinimalRequest, res: MinimalResponse)
           manifest: args.manifest as Record<string, unknown>,
           network: args.network as Record<string, unknown>,
           links: (args.links as Record<string, unknown> | undefined) ?? undefined,
-          agentCard: (args.agentCard as Record<string, unknown> | undefined) ?? {
-            name: 'External',
-            skills: [{ id: 'default', name: 'default' }],
-            securitySchemes: { public_sandbox: { type: 'none' } },
-          },
-          mcp: (args.mcp as Record<string, unknown> | undefined) ?? {
-            mcpVersion: '2025-03-26',
-            server: { transport: 'streamable-http' },
-            tools: MCP_TOOLS,
-          },
+          agentCard: (args.agentCard as Record<string, unknown> | undefined) ?? undefined,
+          mcp: (args.mcp as Record<string, unknown> | undefined) ?? undefined,
         });
         res.status(200).json({
           jsonrpc: '2.0',
@@ -379,29 +435,41 @@ export default async function handler(req: MinimalRequest, res: MinimalResponse)
 
       if (toolName === 'diagnose_and_synthesize_repro') {
         const rawLogText =
-          typeof args.errorLog === 'string'
+          typeof args.errorLog === 'string' && args.errorLog.trim()
             ? args.errorLog
-            : typeof args.bug === 'string'
+            : typeof args.bug === 'string' && args.bug.trim()
               ? args.bug
-              : typeof args.log === 'string'
+              : typeof args.log === 'string' && args.log.trim()
                 ? args.log
                 : null;
         const customUrl = typeof args.url === 'string' ? args.url : undefined;
         const windowMs = typeof args.windowMs === 'number' && args.windowMs > 0 ? args.windowMs : 2500;
-        const rawTrace = (
-          args.trace ?? (rawLogText ? parseRawBugLogToTrace(rawLogText, customUrl) : DEFAULT_TRACE)
-        ) as ReproTrace | undefined;
+        const rawTrace =
+          args.trace !== undefined
+            ? args.trace
+            : rawLogText
+              ? parseRawBugLogToTrace(rawLogText, customUrl)
+              : args.useSample === true
+                ? DEFAULT_TRACE
+                : undefined;
 
-        if (!rawTrace || !rawTrace.traceId || !Array.isArray(rawTrace.events)) {
+        if (!isValidReproTrace(rawTrace)) {
           res.status(200).json({
             jsonrpc: '2.0',
             id: rpcId,
-            error: { code: -32602, message: 'Invalid trace payload: expected traceId and events[].' },
+            error: {
+              code: -32602,
+              message: 'Invalid trace payload: provide a valid trace {traceId, events[]} or non-empty errorLog (or set useSample: true).',
+            },
           });
           return;
         }
         if (rawTrace.events.length > MAX_EVENTS) {
-          res.status(413).json({ error: `Too many trace events (max ${MAX_EVENTS}).` });
+          res.status(200).json({
+            jsonrpc: '2.0',
+            id: rpcId,
+            error: { code: -32602, message: `Too many trace events (max ${MAX_EVENTS}).` },
+          });
           return;
         }
 
@@ -450,8 +518,8 @@ export default async function handler(req: MinimalRequest, res: MinimalResponse)
     body.trace ?? (rawLogText ? parseRawBugLogToTrace(rawLogText, customUrl) : DEFAULT_TRACE)
   ) as ReproTrace | undefined;
 
-  if (!rawTrace || !rawTrace.traceId || !Array.isArray(rawTrace.events)) {
-    res.status(400).json({ error: 'Invalid payload: expected traceId and events[].' });
+  if (!isValidReproTrace(rawTrace)) {
+    res.status(400).json({ error: 'Invalid payload: expected traceId and valid events[].' });
     return;
   }
   if (rawTrace.events.length > MAX_EVENTS) {

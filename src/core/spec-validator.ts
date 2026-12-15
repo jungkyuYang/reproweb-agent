@@ -39,9 +39,9 @@ export async function inspectPublishedBundle(
 
 export function validateOpenAgenticBundle(bundle: {
   manifest: Record<string, unknown>;
-  agentCard: Record<string, unknown>;
+  agentCard?: Record<string, unknown>;
   network: Record<string, unknown>;
-  mcp: Record<string, unknown>;
+  mcp?: Record<string, unknown>;
   links?: Record<string, unknown>;
 }): SpecCheckResult {
   const checks: Array<{ name: string; pass: boolean; detail: string }> = [];
@@ -103,29 +103,33 @@ export function validateOpenAgenticBundle(bundle: {
     });
   }
 
-  const mcpTools = bundle.mcp.tools;
-  const mcpServer = bundle.mcp.server as Record<string, unknown> | undefined;
-  checks.push({
-    name: 'agent-mcp.json (Streamable HTTP MCP tool facade)',
-    pass:
-      typeof bundle.mcp.mcpVersion === 'string' &&
-      mcpServer?.transport === 'streamable-http' &&
-      Array.isArray(mcpTools) &&
-      mcpTools.length > 0,
-    detail: `mcpVersion=${String(bundle.mcp.mcpVersion ?? 'missing')}, tools=${Array.isArray(mcpTools) ? mcpTools.length : 0}`,
-  });
+  if (bundle.mcp !== undefined) {
+    const mcpTools = bundle.mcp.tools;
+    const mcpServer = bundle.mcp.server as Record<string, unknown> | undefined;
+    checks.push({
+      name: 'agent-mcp.json (Streamable HTTP MCP tool facade)',
+      pass:
+        typeof bundle.mcp.mcpVersion === 'string' &&
+        mcpServer?.transport === 'streamable-http' &&
+        Array.isArray(mcpTools) &&
+        mcpTools.length > 0,
+      detail: `mcpVersion=${String(bundle.mcp.mcpVersion ?? 'missing')}, tools=${Array.isArray(mcpTools) ? mcpTools.length : 0}`,
+    });
+  }
 
-  const skills = bundle.agentCard.skills;
-  const securitySchemes = bundle.agentCard.securitySchemes as Record<string, unknown> | undefined;
-  checks.push({
-    name: '.well-known/agent-card.json (Optional A2A card & BYOK scheme)',
-    pass:
-      typeof bundle.agentCard.name === 'string' &&
-      Array.isArray(skills) &&
-      skills.length > 0 &&
-      Boolean(securitySchemes && Object.keys(securitySchemes).length > 0),
-    detail: `skills=${Array.isArray(skills) ? skills.length : 0}, byok=${Boolean(securitySchemes?.byok_header || securitySchemes?.apiKey)}`,
-  });
+  if (bundle.agentCard !== undefined) {
+    const skills = bundle.agentCard.skills;
+    const securitySchemes = bundle.agentCard.securitySchemes as Record<string, unknown> | undefined;
+    checks.push({
+      name: '.well-known/agent-card.json (Optional A2A card & BYOK scheme)',
+      pass:
+        typeof bundle.agentCard.name === 'string' &&
+        Array.isArray(skills) &&
+        skills.length > 0 &&
+        Boolean(securitySchemes && Object.keys(securitySchemes).length > 0),
+      detail: `skills=${Array.isArray(skills) ? skills.length : 0}, byok=${Boolean(securitySchemes?.byok_header || securitySchemes?.apiKey)}`,
+    });
+  }
 
   return {
     pass: checks.every((c) => c.pass),

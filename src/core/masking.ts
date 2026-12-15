@@ -45,19 +45,19 @@ const SECRET_RULES: SecretRule[] = [
   },
   {
     id: 'aws_access_key',
-    pattern: /\bAKIA[0-9A-Z]{16}\b/g,
+    pattern: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g,
     replacement: '[REDACTED_AWS_KEY]',
   },
   {
     id: 'query_or_hash_secret',
     pattern:
-      /([?&#](?:token|id_token|access_token|refresh_token|api_?key|secret|password|passwd|auth|session|sid)=)(?!\[REDACTED)[^&#\s]+/gi,
+      /([?&#](?:token|id_token|access_token|refresh_token|api_?key|secret|password|passwd|auth|session|sid|x-amz-signature|x-amz-security-token)=)(?!\[REDACTED)[^&#\s]+/gi,
     replacement: '$1[REDACTED_PARAM]',
   },
   {
     id: 'json_secret_field',
     pattern:
-      /("(?:password|passwd|secret|token|access_token|refresh_token|apiKey|api_key|authorization)"\s*:\s*")(?!(?:\[REDACTED|Bearer \[REDACTED))[^"]+(")/gi,
+      /("(?:password|passwd|secret|token|access_token|accessToken|refresh_token|refreshToken|id_token|idToken|client_secret|clientSecret|private_key|privateKey|session_id|sessionId|apiKey|api_key|authorization)"\s*:\s*")(?!(?:\[REDACTED|Bearer \[REDACTED))[^"]+(")/gi,
     replacement: '$1[REDACTED_SECRET]$2',
   },
   {
@@ -72,35 +72,46 @@ const SECRET_RULES: SecretRule[] = [
   },
 ];
 
+const MAX_MASK_DEPTH = 16;
+
 function redactString(input: string, counts: Map<string, number>): string {
   let output = input;
   for (const rule of SECRET_RULES) {
     output = output.replace(rule.pattern, (...args: unknown[]) => {
       counts.set(rule.id, (counts.get(rule.id) ?? 0) + 1);
-      // Support capture group replacements ($1, $2) cleanly
       const g1 = typeof args[1] === 'string' ? args[1] : '';
       const g2 = typeof args[2] === 'string' ? args[2] : '';
-      return rule.replacement.replace('$1', g1).replace('$2', g2);
+      return rule.replacement
+        .replace('$1', () => g1)
+        .replace('$2', () => g2);
     });
   }
   return output;
 }
 
-function walkAndMask(value: unknown, counts: Map<string, number>): unknown {
+function walkAndMask(value: unknown, counts: Map<string, number>, depth = 0): unknown {
+  if (depth > MAX_MASK_DEPTH) {
+    return '[MAX_DEPTH_EXCEEDED]';
+  }
   if (typeof value === 'string') {
     return redactString(value, counts);
   }
   if (Array.isArray(value)) {
-    return value.map((item) => walkAndMask(item, counts));
+    return value.map((item) => walkAndMask(item, counts, depth + 1));
   }
   if (value !== null && typeof value === 'object') {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value)) {
-      if (/^(authorization|x-api-key|x-goog-api-key|cookie|set-cookie|password|secret)$/i.test(k) && typeof v === 'string') {
+      if (
+        /^(authorization|proxy-authorization|x-api-key|x-goog-api-key|x-llm-api-key|x-auth-token|cookie|set-cookie|password|secret|private_key|access_token|session)$/i.test(
+          k
+        ) &&
+        typeof v === 'string'
+      ) {
         counts.set('sensitive_header_field', (counts.get('sensitive_header_field') ?? 0) + 1);
         out[k] = '[REDACTED_HEADER]';
       } else {
-        out[k] = walkAndMask(v, counts);
+        out[k] = walkAndMask(v, counts, depth + 1);
       }
     }
     return out;

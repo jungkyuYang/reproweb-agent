@@ -303,8 +303,17 @@ export function App() {
   };
 
   const handleVerifySeal = async () => {
-    if (!activeSpecCode) return;
-    await verifySealForSpec(activeSpecCode);
+    if (!result?.auditRun.generatedSpec) return;
+    if (specTab !== 'final') setSpecTab('final');
+    const candidate = tamperSimulated
+      ? result.auditRun.generatedSpec.includes('expect(observedCalls).toBe(1);')
+        ? result.auditRun.generatedSpec.replace(
+            'expect(observedCalls).toBe(1);',
+            'expect(observedCalls).toBe(999); // TAMPERED BY SIMULATED ATTACKER'
+          )
+        : `${result.auditRun.generatedSpec}\n// TAMPERED LINE INJECTED AFTER GATEKEEPER SEAL`
+      : result.auditRun.generatedSpec;
+    await verifySealForSpec(candidate);
   };
 
   const handleToggleTamper = async () => {
@@ -558,6 +567,7 @@ export function App() {
                 id="live-pay-btn"
                 type="button"
                 className="trigger-btn"
+                disabled={running}
                 onClick={() => void handleLivePayClick()}
               >
                 Pay $49 (Double-Click)
@@ -650,6 +660,7 @@ export function App() {
                   updateByok({
                     provider: nextProvider,
                     model: DEFAULT_MODELS[nextProvider],
+                    apiKey: '',
                     baseUrl: nextBaseUrl,
                   });
                 }}

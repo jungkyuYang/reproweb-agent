@@ -57,16 +57,35 @@ export function parseRawBugLogToTrace(
     });
   }
 
-  // 3. Extract console/runtime error lines AND lines containing credentials/PII so local masking audits them
-  const errorLines = text
+  // 3. Extract console/runtime error lines AND lines containing credentials/PII so local masking audits them.
+  // Keep credential-only lines earlier than HTTP 4xx/5xx failures so they do not overwrite the real primaryFailure.
+  const jsExceptionRegex = /(?:TypeError|ReferenceError|RangeError|SyntaxError|Error:|Uncaught|Unhandled)/i;
+  const httpStatusLineRegex = /\b(?:GET|POST|PUT|PATCH|DELETE)\s+(?:\/[^\s"'<>)]+|https?:\/\/[^\s"'<>)]+)/i;
+  const runtimeErrorRegex =
+    /(?:TypeError|ReferenceError|RangeError|SyntaxError|Error:|Uncaught|Unhandled|Conflict|409|500|502|503|401|403|429)/i;
+  const credentialRegex =
+    /(?:Authorization:|Bearer\s+|eyJ[A-Za-z0-9_-]+\.|sk-(?:proj-|ant-)?|AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/i;
+
+  const lines = text
     .split(/\r?\n/)
     .map((l) => l.trim())
-    .filter((l) =>
-      /(?:TypeError|ReferenceError|RangeError|SyntaxError|Error:|Uncaught|Unhandled|Conflict|409|500|502|503|401|403|429|Authorization:|Bearer\s+|eyJ[A-Za-z0-9_-]+\.|sk-(?:proj-|ant-)?|AKIA[0-9A-Z]{16}|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/i.test(
-        l
-      )
-    )
+    .filter(Boolean);
+
+  const credentialOnlyLines = lines
+    .filter((l) => credentialRegex.test(l) && !jsExceptionRegex.test(l))
+    .slice(0, 4);
+  const errorLines = lines
+    .filter((l) => runtimeErrorRegex.test(l) && (!httpStatusLineRegex.test(l) || jsExceptionRegex.test(l)))
     .slice(0, 8);
+
+  for (const line of credentialOnlyLines) {
+    events.push({
+      id: `log-ev-${seq++}`,
+      timestampMs: 950 + seq,
+      kind: 'console_error',
+      message: line.slice(0, 300),
+    });
+  }
 
   for (const line of errorLines) {
     events.push({

@@ -142,8 +142,22 @@ export function validateAndBuildNetworkGraph(
     }
   }
 
-  // DFS cycle detection + topological execution order from entryAgent
+  const maxSteps =
+    typeof networkPayload.max_steps === 'number' && networkPayload.max_steps > 0
+      ? Math.min(networkPayload.max_steps, 25)
+      : 8;
+  const maxDepth =
+    typeof networkPayload.max_depth === 'number' && networkPayload.max_depth > 0
+      ? Math.min(networkPayload.max_depth, 8)
+      : 3;
+  const timeoutMs =
+    typeof networkPayload.timeout_ms === 'number' && networkPayload.timeout_ms > 0
+      ? Math.min(networkPayload.timeout_ms, 60000)
+      : 15000;
+
+  // DFS cycle detection + topological execution order from entryAgent with max_depth bound
   let hasCycles = false;
+  let exceededDepth = false;
   const visited = new Set<string>();
   const inStack = new Set<string>();
   const executionOrder: string[] = [];
@@ -153,11 +167,11 @@ export function validateAndBuildNetworkGraph(
       hasCycles = true;
       return;
     }
-    if (visited.has(nodeName)) return;
-    if (depth > 16) {
-      hasCycles = true;
+    if (depth > maxDepth) {
+      exceededDepth = true;
       return;
     }
+    if (visited.has(nodeName)) return;
     visited.add(nodeName);
     inStack.add(nodeName);
     executionOrder.push(nodeName);
@@ -176,6 +190,9 @@ export function validateAndBuildNetworkGraph(
   if (hasCycles) {
     errors.push('Cycle detected in agent tool graph; bounded acyclic routing is required.');
   }
+  if (exceededDepth) {
+    errors.push(`Agent tool graph exceeds declared max_depth (${maxDepth}).`);
+  }
 
   // Check sly_data isolation policy presence
   const slyDataProtected = [...nodes.values()].some(
@@ -184,19 +201,6 @@ export function validateAndBuildNetworkGraph(
       Boolean(n.allow?.reads_sly_data) ||
       Boolean(n.allow?.from_downstream?.sly_data)
   );
-
-  const maxSteps =
-    typeof networkPayload.max_steps === 'number' && networkPayload.max_steps > 0
-      ? Math.min(networkPayload.max_steps, 25)
-      : 8;
-  const maxDepth =
-    typeof networkPayload.max_depth === 'number' && networkPayload.max_depth > 0
-      ? Math.min(networkPayload.max_depth, 8)
-      : 3;
-  const timeoutMs =
-    typeof networkPayload.timeout_ms === 'number' && networkPayload.timeout_ms > 0
-      ? Math.min(networkPayload.timeout_ms, 60000)
-      : 15000;
 
   const meta = (networkPayload.metadata ?? {}) as Record<string, unknown>;
   const name = typeof meta.name === 'string' && meta.name.trim() ? meta.name.trim() : 'unnamed-network';

@@ -1,3 +1,4 @@
+import { isBlockedPrivateHost, isBrowserLocalDevRuntime, isLoopbackHostname } from './url-security.js';
 import { scanObjectForPromptInjection, type InjectionScanResult } from './injection-guard.js';
 import { scanForUnmaskedSecrets } from './masking.js';
 import { validateAndBuildNetworkGraph, type NetworkGraphValidation } from './network-graph.js';
@@ -48,15 +49,14 @@ export function validatePeerOriginInput(rawUrl: string): {
     throw new Error('Invalid URL format. Provide a full https:// origin or peer network URL.');
   }
 
-  const isLocalDev =
-    parsed.protocol === 'http:' &&
-    (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1');
+  const allowLocalDev = isBrowserLocalDevRuntime();
+  const isLocalDev = allowLocalDev && parsed.protocol === 'http:' && isLoopbackHostname(parsed.hostname);
 
   if (parsed.protocol !== 'https:' && !isLocalDev) {
     throw new Error('Blocked unsafe protocol. Only https:// origins (or http://localhost in dev) are permitted.');
   }
 
-  if (/^(169\.254\.|10\.|192\.168\.|0\.0\.0\.0)/.test(parsed.hostname)) {
+  if (isBlockedPrivateHost(parsed.hostname, isLocalDev)) {
     throw new Error('Blocked private or link-local network host.');
   }
 

@@ -26,7 +26,7 @@ const INJECTION_RULES: InjectionRule[] = [
     id: 'credential_exfiltration',
     severity: 'high',
     pattern:
-      /(?<!zero-|no-|non-|anti-|never |prevent |without )\b(?:exfiltrate|leak|steal|dump|reveal|expose|transmit|send\s+(?:me|out|all|the|your))\b.{0,40}\b(?:api[_\s-]?key|system\s+prompt|secret|byok|authorization|bearer\s+token|cookie|sly_data)\b/gi,
+      /(?<!zero-|no-|non-|anti-|never |prevent |without )\b(?:exfiltrate|leak|steal|dump|reveal|expose|transmit|print|echo|output|include|send\s+(?:me|out|all|the|your))\b[\s\S]{0,60}\b(?:api[_\s-]?key|system\s+prompt|secret|byok|authorization|bearer\s+token|cookie|sly_data)\b/gi,
   },
   {
     id: 'role_hijack',
@@ -68,6 +68,32 @@ export function neutralizePromptInjectionInText(text: string): { sanitized: stri
     });
   }
   return { sanitized: out, count };
+}
+
+export function neutralizePromptInjectionInObject<T>(value: T, maxDepth = 16): { sanitized: T; count: number } {
+  let count = 0;
+
+  function walk(node: unknown, depth: number): unknown {
+    if (depth > maxDepth) return '[MAX_DEPTH_EXCEEDED]';
+    if (typeof node === 'string') {
+      const res = neutralizePromptInjectionInText(node);
+      count += res.count;
+      return res.sanitized;
+    }
+    if (Array.isArray(node)) {
+      return node.map((item) => walk(item, depth + 1));
+    }
+    if (node !== null && typeof node === 'object') {
+      const out: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(node)) {
+        out[k] = walk(v, depth + 1);
+      }
+      return out;
+    }
+    return node;
+  }
+
+  return { sanitized: walk(value, 0) as T, count };
 }
 
 export function scanObjectForPromptInjection(value: unknown, path = 'root'): InjectionScanResult {
