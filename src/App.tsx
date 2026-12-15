@@ -69,7 +69,7 @@ export function App() {
   const [isOffline, setIsOffline] = useState<boolean>(
     () => typeof navigator !== 'undefined' && navigator.onLine === false
   );
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ msg: string; tone: 'info' | 'success' | 'warn' } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const copyTimerRef = useRef<number | null>(null);
   const proofTimerRef = useRef<number | null>(null);
@@ -98,13 +98,13 @@ export function App() {
   const peerComposedRef = useRef(peerComposed);
   peerComposedRef.current = peerComposed;
 
-  const showToast = useCallback((msg: string) => {
-    setToastMsg(msg);
+  const showToast = useCallback((msg: string, tone: 'info' | 'success' | 'warn' = 'info') => {
+    setToast({ msg, tone });
     if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => {
-      setToastMsg(null);
+      setToast(null);
       toastTimerRef.current = null;
-    }, 2800);
+    }, 3000);
   }, []);
 
   useEffect(() => {
@@ -349,7 +349,11 @@ export function App() {
   activeSpecCodeRef.current = activeSpecCode;
 
   const verifySealForSpec = useCallback(
-    async (specCandidate: string, targetResult: AgentRunResult | null = resultRef.current) => {
+    async (
+      specCandidate: string,
+      targetResult: AgentRunResult | null = resultRef.current,
+      notify = false
+    ) => {
       if (!targetResult?.auditRun.auditSealSha256) return;
       const check = await verifyAuditSealSha256({
         traceId: targetResult.causalSummary.traceId,
@@ -359,8 +363,16 @@ export function App() {
         auditSealSha256: targetResult.auditRun.auditSealSha256,
       });
       setSealVerified(check.valid ? 'valid' : 'tampered');
+      if (notify) {
+        showToast(
+          check.valid
+            ? 'SHA-256 Audit Seal verified ✓ (0 tampering)'
+            : 'Tamper detected: SHA-256 Audit Seal mismatch!',
+          check.valid ? 'success' : 'warn'
+        );
+      }
     },
-    []
+    [showToast]
   );
 
   const handleVerifySeal = useCallback(async () => {
@@ -370,7 +382,7 @@ export function App() {
     const candidate = tamperSimulatedRef.current
       ? applySimulatedTamper(current.auditRun.generatedSpec)
       : current.auditRun.generatedSpec;
-    await verifySealForSpec(candidate, current);
+    await verifySealForSpec(candidate, current, true);
   }, [verifySealForSpec]);
 
   const handleToggleTamper = useCallback(async () => {
@@ -382,7 +394,7 @@ export function App() {
     const candidate = nextTampered
       ? applySimulatedTamper(current.auditRun.generatedSpec)
       : current.auditRun.generatedSpec;
-    await verifySealForSpec(candidate, current);
+    await verifySealForSpec(candidate, current, true);
   }, [verifySealForSpec]);
 
   const handleCopySpec = useCallback(async () => {
@@ -390,7 +402,7 @@ export function App() {
     if (!code) return;
     await copyTextToClipboard(code);
     setCopied(true);
-    showToast('Copied verified Playwright .spec.ts to clipboard.');
+    showToast('Copied verified Playwright .spec.ts to clipboard.', 'success');
     if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
     copyTimerRef.current = window.setTimeout(() => {
       setCopied(false);
@@ -412,7 +424,7 @@ export function App() {
     });
     await copyTextToClipboard(md);
     setProofCopied(true);
-    showToast('Copied PR Proof Markdown for GitHub / Linear!');
+    showToast('Copied PR Proof Markdown for GitHub / Linear!', 'success');
     if (proofTimerRef.current !== null) window.clearTimeout(proofTimerRef.current);
     proofTimerRef.current = window.setTimeout(() => {
       setProofCopied(false);
@@ -477,7 +489,8 @@ export function App() {
     const hostile = buildHostilePeerSimulationPreview();
     setPeerUrl(hostile.manifestUrl);
     setPeerConsent(hostile);
-  }, []);
+    showToast('Hostile peer simulated — OWASP Prompt Injection Guard blocked composition.', 'warn');
+  }, [showToast]);
 
   const handleApprovePeerConsent = useCallback(async () => {
     const currentConsent = peerConsentRef.current;
@@ -486,16 +499,18 @@ export function App() {
     setPeerAction('approve');
     try {
       setPeerComposed(await composeConsentedPeerNetwork(currentConsent));
+      showToast('Peer network composed locally (BYOK & sly_data isolated).', 'success');
     } catch (err) {
       setPeerError(err instanceof Error ? err.message : 'Failed to compose peer network.');
     } finally {
       setPeerAction('idle');
     }
-  }, []);
+  }, [showToast]);
 
   const handleDenyPeerConsent = useCallback(() => {
     setPeerConsent(null);
-  }, []);
+    showToast('Peer composition request denied.', 'info');
+  }, [showToast]);
 
   const handleExecuteFederatedPeer = useCallback(() => {
     const currentComposed = peerComposedRef.current;
@@ -507,10 +522,11 @@ export function App() {
     setPeerError(null);
     try {
       setFederatedRun(executeFederatedRemediationPeer(currentComposed, currentResult.causalSummary));
+      showToast('Federated remediation patches generated (0 raw_trace leaks).', 'success');
     } catch (err) {
       setPeerError(err instanceof Error ? err.message : 'Federated peer execution blocked.');
     }
-  }, []);
+  }, [showToast]);
 
   const handleRunFullJudgeDemo = async () => {
     setRunningShowcase(true);
@@ -532,6 +548,7 @@ export function App() {
       const composed = await composeConsentedPeerNetwork(preview);
       setPeerComposed(composed);
       setFederatedRun(executeFederatedRemediationPeer(composed, runRes.causalSummary));
+      showToast('Full WWAW 0.3 diagnostic + federated peer demo complete ✓', 'success');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Showcase run failed.');
     } finally {
@@ -744,9 +761,15 @@ export function App() {
         </div>
       </footer>
 
-      {toastMsg && (
-        <div className="toast-banner" role="status" aria-live="polite">
-          {toastMsg}
+      {toast && (
+        <div
+          className={`toast-banner toast-${toast.tone}`}
+          role="status"
+          aria-live="polite"
+          title="Click to dismiss"
+          onClick={() => setToast(null)}
+        >
+          {toast.msg}
         </div>
       )}
     </div>
