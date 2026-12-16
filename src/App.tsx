@@ -583,7 +583,7 @@ export function App() {
       <header className="topbar">
         <div>
           <div className="brand-row">
-            <span className="brand-dot" aria-hidden="true" />
+            <img className="brand-mark" src="/icon.svg" width={32} height={32} alt="" aria-hidden="true" />
             <h1>ReproWeb Agent</h1>
             <span className="pill">WWAW MVP 0.3</span>
           </div>

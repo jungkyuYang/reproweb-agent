@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <!-- Shared Repro Suite continuous-curvature superellipse squircle (n=5) -->
+    <path id="rwSquircle" d="M64 8C98 8 108.5 8 114.2 13.8C120 19.5 120 30 120 64C120 98 120 108.5 114.2 114.2C108.5 120 98 120 64 120C30 120 19.5 120 13.8 114.2C8 108.5 8 98 8 64C8 30 8 19.5 13.8 13.8C19.5 8 30 8 64 8Z"/>
+    <linearGradient id="rwBase" x1="64" y1="8" x2="64" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#222634"/>
+      <stop offset="45%" stop-color="#11141D"/>
+      <stop offset="100%" stop-color="#07080D"/>
+    </linearGradient>
+    <linearGradient id="rwRim" x1="64" y1="8" x2="64" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.44"/>
+      <stop offset="32%" stop-color="#94A3B8" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.6"/>
+    </linearGradient>
+    <radialGradient id="rwWell" cx="64" cy="68" r="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#040509"/>
+      <stop offset="78%" stop-color="#0A0D14"/>
+      <stop offset="100%" stop-color="#1E2433"/>
+    </radialGradient>
+    <linearGradient id="rwMetal" x1="28" y1="24" x2="100" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="52%" stop-color="#D7DEE9"/>
+      <stop offset="100%" stop-color="#7B879B"/>
+    </linearGradient>
+    <radialGradient id="rwJewel" cx="59" cy="58" r="18" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A7F3D0"/>
+      <stop offset="34%" stop-color="#34D399"/>
+      <stop offset="76%" stop-color="#059669"/>
+      <stop offset="100%" stop-color="#064E3B"/>
+    </radialGradient>
+    <filter id="rwRingShadow" x="16" y="16" width="96" height="98" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="3" stdDeviation="3.2" flood-color="#000000" flood-opacity="0.65"/>
+    </filter>
+    <filter id="rwCoreGlow" x="38" y="38" width="52" height="52" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="0" stdDeviation="4.5" flood-color="#10B981" flood-opacity="0.58"/>
+    </filter>
+  </defs>
+
+  <!-- Anodized obsidian superellipse housing (identical family DNA to ReproSnap) -->
+  <use href="#rwSquircle" fill="url(#rwBase)"/>
+  <use href="#rwSquircle" stroke="url(#rwRim)" stroke-width="1.6"/>
+
+  <!-- Recessed optical barrel -->
+  <circle cx="64" cy="64" r="41" fill="url(#rwWell)" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1"/>
+
+  <!-- Precision N/E/S/W calibration ticks -->
+  <g stroke="#94A3B8" stroke-opacity="0.46" stroke-width="2" stroke-linecap="round">
+    <line x1="64" y1="15.5" x2="64" y2="19.5"/>
+    <line x1="112.5" y1="64" x2="108.5" y2="64"/>
+    <line x1="64" y1="112.5" x2="64" y2="108.5"/>
+    <line x1="15.5" y1="64" x2="19.5" y2="64"/>
+  </g>
+
+  <!-- Sculpted titanium 3-node diagnostic topology ring (120-deg orbital arcs + 3 satellite nodes) -->
+  <g filter="url(#rwRingShadow)">
+    <!-- Subtle inner bus ring connecting the 3 diagnostic nodes -->
+    <circle cx="64" cy="64" r="28" stroke="url(#rwMetal)" stroke-width="5.2" stroke-dasharray="38 20.6" stroke-dashoffset="-10" stroke-linecap="round"/>
+    <!-- 3 orbital diagnostic nodes (Top 270deg, Bottom-Right 30deg, Bottom-Left 150deg) -->
+    <circle cx="64" cy="36" r="6.8" fill="#0A0D14" stroke="url(#rwMetal)" stroke-width="3.6"/>
+    <circle cx="88.2" cy="78" r="6.8" fill="#0A0D14" stroke="url(#rwMetal)" stroke-width="3.6"/>
+    <circle cx="39.8" cy="78" r="6.8" fill="#0A0D14" stroke="url(#rwMetal)" stroke-width="3.6"/>
+    <!-- Signal conduits linking nodes to the central zero-leak vault -->
+    <g stroke="#34D399" stroke-opacity="0.55" stroke-width="2.2" stroke-linecap="round">
+      <line x1="64" y1="44.5" x2="64" y2="50.5"/>
+      <line x1="81" y1="73.8" x2="75.8" y2="70.8"/>
+      <line x1="47" y1="73.8" x2="52.2" y2="70.8"/>
+    </g>
+  </g>
+
+  <!-- Central Zero-Leak Vault Jewel (Signal Emerald with glass specular crescent) -->
+  <circle cx="64" cy="64" r="14.5" fill="#06070B"/>
+  <g filter="url(#rwCoreGlow)">
+    <circle cx="64" cy="64" r="11.6" fill="url(#rwJewel)"/>
+  </g>
+  <path d="M58 59.3C59.4 56.7 62.3 55.3 65.4 55.8" stroke="#FFFFFF" stroke-opacity="0.82" stroke-width="2.1" stroke-linecap="round"/>
+</svg>

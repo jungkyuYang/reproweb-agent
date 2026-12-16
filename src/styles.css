@@ -1,11 +1,11 @@
 :root {
   color-scheme: dark;
-  --bg: #0b0f17;
-  --panel: #121826;
-  --panel-alt: #182133;
-  --border: #253147;
-  --text: #e6edf7;
-  --muted: #93a4bd;
+  --bg: #090b12;
+  --panel: #10141f;
+  --panel-alt: #151b2a;
+  --border: #20283c;
+  --text: #eef3fa;
+  --muted: #98a6bc;
   --accent: #38bdf8;
   --pass: #22c55e;
   --warn: #f59e0b;
@@ -146,17 +146,17 @@ body {
   gap: 10px;
 }
 
-.brand-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--pass);
-  box-shadow: 0 0 10px var(--pass);
+.brand-mark {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  display: block;
 }
 
 .topbar h1 {
   margin: 0;
   font-size: 1.35rem;
+  letter-spacing: -0.03em;
 }
 
 .subtitle {
