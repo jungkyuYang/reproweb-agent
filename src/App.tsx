@@ -749,13 +749,16 @@ export function App() {
       <footer className="site-footer">
         <span>ReproWeb Agent · Zero-Leak Local-First Diagnostic Node · WWAW 0.3 / MCP / A2A</span>
         <div className="action-row">
-          <a href="https://jungkyuyang.github.io/reprosnap/" target="_blank" rel="noreferrer">
+          <a href="https://github.com/jungkyuYang/reproweb-agent" target="_blank" rel="noopener noreferrer">
+            GitHub Source ↗
+          </a>
+          <a href="https://jungkyuyang.github.io/reprosnap/" target="_blank" rel="noopener noreferrer">
             ReproSnap Chrome Extension ↗
           </a>
-          <a href="/.well-known/agent-card.json" target="_blank" rel="noreferrer">
+          <a href="/.well-known/agent-card.json" target="_blank" rel="noopener noreferrer">
             A2A Agent Card
           </a>
-          <a href="/agent-mcp.json" target="_blank" rel="noreferrer">
+          <a href="/agent-mcp.json" target="_blank" rel="noopener noreferrer">
             MCP Manifest
           </a>
         </div>

@@ -27,6 +27,31 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:image" content="https://reproweb-agent.vercel.app/og-card.png" />
     <link rel="agent-manifest" href="/agent-manifest.json" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "SoftwareApplication",
+            "name": "ReproWeb Agent",
+            "applicationCategory": "DeveloperApplication",
+            "operatingSystem": "Web, Chrome, Chromium, Edge, Firefox",
+            "softwareVersion": "0.2.0",
+            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+            "url": "https://reproweb-agent.vercel.app/",
+            "codeRepository": "https://github.com/jungkyuYang/reproweb-agent",
+            "description": "Open Agentic Web (WWAW 0.3 / MCP / A2A) browser-native diagnostic node for zero-leak local secret masking and deterministic Playwright reproduction synthesis."
+          },
+          {
+            "@type": "WebAPI",
+            "name": "ReproWeb Agent MCP & A2A Discovery API",
+            "url": "https://reproweb-agent.vercel.app/api/agent",
+            "documentation": "https://reproweb-agent.vercel.app/agent-manifest.json",
+            "termsOfService": "https://github.com/jungkyuYang/reproweb-agent/blob/main/LICENSE"
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
