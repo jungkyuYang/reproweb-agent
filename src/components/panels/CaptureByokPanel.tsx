@@ -207,14 +207,15 @@ export function CaptureByokPanel({
       <div className="byok-box">
         <div className="byok-head">
           <strong>BYOK / Mozilla Otari Settings (WWAW 0.3)</strong>
-          <button
-            type="button"
-            className="ghost-btn"
-            onClick={onDeleteByokProfile}
-            disabled={!profileSaved && byok.provider === 'sandbox_fallback' && !byok.apiKey}
-          >
-            Delete Saved Profile
-          </button>
+          {(profileSaved || byok.provider !== 'sandbox_fallback' || Boolean(byok.apiKey)) && (
+            <button
+              type="button"
+              className="ghost-btn"
+              onClick={onDeleteByokProfile}
+            >
+              Delete Saved Profile
+            </button>
+          )}
         </div>
         <p className="muted" style={{ margin: '0 0 8px' }}>
           Stored in sessionStorage only · sent strictly via HTTP headers (never in URLs) · never sent to peer sites.

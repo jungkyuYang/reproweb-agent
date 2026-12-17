@@ -188,12 +188,38 @@ body {
   font-size: 0.78rem;
 }
 
+@media (max-width: 640px) {
+  .spec-links {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    max-width: 100%;
+    padding-bottom: 2px;
+  }
+  .spec-links::-webkit-scrollbar {
+    display: none;
+  }
+  .spec-links a {
+    flex: none;
+    white-space: nowrap;
+  }
+}
+
 .spec-links a {
   display: inline-flex;
   align-items: center;
   min-height: 36px;
   color: var(--accent);
   text-decoration: none;
+}
+
+.checkbox-label input[type='checkbox'] {
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  min-height: 22px;
+  flex: none;
+  cursor: pointer;
 }
 
 .spec-links a:hover {
