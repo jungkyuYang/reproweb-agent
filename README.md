@@ -8,6 +8,10 @@
 
 ![ReproWeb Agent Live WWAW 0.3 Topology, sly_data Vault Isolation & Verified Playwright Spec](docs/screenshots/01-hero-live-race.png)
 
+## How can I try it without an API key?
+
+Open the [live demo](https://reproweb-agent.vercel.app/) and confirm **Sandbox (Free)** is active. Select **Run Sample Checkout Race** to process the bundled trace. Inspect the generated Playwright spec and its SHA-256 audit seal. This sample uses a deterministic local runtime and requires no account, API key, or real checkout.
+
 ## Quick Try (`/api/agent` MCP 2025-03-26 Streamable HTTP)
 ```bash
 curl -sS https://reproweb-agent.vercel.app/api/agent
