@@ -92,6 +92,17 @@
           <li><a href="https://reproweb-agent.vercel.app/llms.txt">LLM &amp; Agent Map (/llms.txt)</a></li>
           <li><a href="https://github.com/jungkyuYang/reproweb-agent">Source Code (MIT License)</a></li>
         </ul>
+        <form action="/api/agent" method="get" aria-label="ReproWeb Agent diagnostic discovery">
+          <label for="reproweb-target-url">Target URL to inspect</label>
+          <input
+            id="reproweb-target-url"
+            name="url"
+            type="url"
+            placeholder="https://example.com"
+            aria-label="Target URL to inspect"
+          />
+          <button type="submit">Inspect Agent Capabilities</button>
+        </form>
       </main>
     </div>
     <script type="module" src="/src/main.tsx"></script>
