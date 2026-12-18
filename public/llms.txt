@@ -1,0 +1,13 @@
+# ReproWeb Agent
+> Browser-native Open Agentic Web (WWAW 0.3 / MCP / A2A) diagnostic node for deterministic Playwright reproduction synthesis, causal chain analysis, and zero-leak local secret masking. Last updated: 2026-12-18.
+
+## Core Web & Agent Endpoints
+- [Live Diagnostic Node](https://reproweb-agent.vercel.app/): Interactive zero-login browser workbench for inspecting bug trails and synthesizing runnable Playwright `.spec.ts` files.
+- [A2A Agent Card](https://reproweb-agent.vercel.app/.well-known/agent-card.json): Machine-readable Agent-to-Agent capability descriptor.
+- [Agent Manifest](https://reproweb-agent.vercel.app/agent-manifest.json): Canonical protocol manifest and invocation metadata.
+- [MCP Tool Schema](https://reproweb-agent.vercel.app/agent-mcp.json): Model Context Protocol tool definitions.
+- [Diagnostic API Endpoint](https://reproweb-agent.vercel.app/api/agent): Programmatic diagnostic JSON endpoint.
+
+## Companion Extension & Source
+- [ReproSnap Chrome Extension & Zero-Install Simulator](https://jungkyuyang.github.io/reprosnap/): Local-first MV3 Chrome extension (`activeTab`, 25 KiB) that exports ~200-token AI bug briefs and Playwright specs.
+- [GitHub Repository (MIT)](https://github.com/jungkyuYang/reproweb-agent): Full source code, architecture decisions, and automated test suite.

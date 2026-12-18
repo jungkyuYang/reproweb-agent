@@ -37,6 +37,7 @@
             "applicationCategory": "DeveloperApplication",
             "operatingSystem": "Web, Chrome, Chromium, Edge, Firefox",
             "softwareVersion": "0.2.0",
+            "dateModified": "2026-12-18",
             "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
             "url": "https://reproweb-agent.vercel.app/",
             "codeRepository": "https://github.com/jungkyuYang/reproweb-agent",
@@ -48,13 +49,51 @@
             "url": "https://reproweb-agent.vercel.app/api/agent",
             "documentation": "https://reproweb-agent.vercel.app/agent-manifest.json",
             "termsOfService": "https://github.com/jungkyuYang/reproweb-agent/blob/main/LICENSE"
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "Does ReproWeb Agent upload sensitive tokens or staging sessions to third-party servers?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "No. ReproWeb Agent masks JWTs, Bearer tokens, API keys, and emails locally inside the browser before generating a compact Markdown brief or Playwright .spec.ts reproduction script."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How can AI agents discover and call ReproWeb Agent programmatically?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Autonomous agents can inspect /.well-known/agent-card.json, /agent-manifest.json, /agent-mcp.json, and /llms.txt, or invoke the JSON diagnostic endpoint at /api/agent with zero login."
+                }
+              }
+            ]
           }
         ]
       }
     </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <main>
+        <h1>ReproWeb Agent — Open Agentic Web Diagnostic Node</h1>
+        <p>
+          ReproWeb Agent (v0.2.0, updated 2026-12-18) is a zero-login, browser-native diagnostic node for deterministic
+          Playwright reproduction synthesis, causal bug chain analysis, and zero-leak local secret masking (JWTs, Bearer
+          headers, API keys, and emails redacted before export).
+        </p>
+        <h2>Agent Discovery &amp; Programmatic Endpoints</h2>
+        <ul>
+          <li><a href="https://reproweb-agent.vercel.app/.well-known/agent-card.json">A2A Agent Card (/.well-known/agent-card.json)</a></li>
+          <li><a href="https://reproweb-agent.vercel.app/agent-manifest.json">Agent Manifest (/agent-manifest.json)</a></li>
+          <li><a href="https://reproweb-agent.vercel.app/agent-mcp.json">MCP Tool Schema (/agent-mcp.json)</a></li>
+          <li><a href="https://reproweb-agent.vercel.app/llms.txt">LLM &amp; Agent Map (/llms.txt)</a></li>
+          <li><a href="https://github.com/jungkyuYang/reproweb-agent">Source Code (MIT License)</a></li>
+        </ul>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
