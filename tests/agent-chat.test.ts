@@ -17,10 +17,16 @@ describe('WWAW 0.3 grounded site actions & browser-direct agent chat runtime', (
     expect(agentTools).toContain('verify_audit_seal');
   });
 
-  it('auto-detects provider and router base URL from API key prefixes', () => {
+  it('auto-detects provider and router base URL from API key prefixes including Otari US/EU', () => {
     expect(detectByokPatchFromKey('otk_demo_12345', DEFAULT_BYOK_CONFIG)).toMatchObject({
       provider: 'mozilla_otari',
       baseUrl: 'https://api.otari.ai/api/v1',
+      model: 'alibaba/qwen3.8-flash',
+    });
+    expect(detectByokPatchFromKey('otk_v1_eu_demo_12345', DEFAULT_BYOK_CONFIG)).toMatchObject({
+      provider: 'mozilla_otari',
+      baseUrl: 'https://eu.api.otari.ai/api/v1',
+      model: 'alibaba/qwen3.8-flash',
     });
     expect(detectByokPatchFromKey('sk-ant-demo123', DEFAULT_BYOK_CONFIG)).toMatchObject({
       provider: 'anthropic',

@@ -79,11 +79,25 @@ export function detectByokPatchFromKey(rawKey: string, current: ByokConfig): Par
   if (!key) {
     return { apiKey: '' };
   }
+  if (key.startsWith('otk_v1_eu_')) {
+    return {
+      provider: 'mozilla_otari',
+      apiKey: key,
+      baseUrl: 'https://eu.api.otari.ai/api/v1',
+      model:
+        current.provider === 'mozilla_otari' && current.model && current.model !== 'deterministic-sandbox-v1'
+          ? current.model
+          : DEFAULT_MODELS.mozilla_otari,
+    };
+  }
   if (key.startsWith('otk_') || key.startsWith('otari_')) {
     return {
       provider: 'mozilla_otari',
       apiKey: key,
-      baseUrl: current.provider === 'mozilla_otari' && current.baseUrl ? current.baseUrl : DEFAULT_BASE_URLS.mozilla_otari,
+      baseUrl:
+        current.provider === 'mozilla_otari' && current.baseUrl && !current.baseUrl.includes('eu.api.otari.ai')
+          ? current.baseUrl
+          : DEFAULT_BASE_URLS.mozilla_otari,
       model: current.provider === 'mozilla_otari' && current.model && current.model !== 'deterministic-sandbox-v1'
         ? current.model
         : DEFAULT_MODELS.mozilla_otari,
@@ -567,6 +581,7 @@ export async function runAgentChatTurn(options: {
       body: JSON.stringify({
         model,
         temperature: 0.1,
+        max_tokens: 1024,
         messages,
         tools,
         tool_choice: 'auto',

@@ -40,7 +40,7 @@ export const DEFAULT_BYOK_CONFIG: ByokConfig = {
 
 export const DEFAULT_MODELS: Record<LlmProviderId, string> = {
   sandbox_fallback: 'deterministic-sandbox-v1',
-  mozilla_otari: 'openai/gpt-4o-mini',
+  mozilla_otari: 'alibaba/qwen3.8-flash',
   openai: 'gpt-4o-mini',
   anthropic: 'claude-3-5-haiku-latest',
   gemini: 'gemini-2.0-flash',
@@ -237,10 +237,12 @@ export async function requestRemediationAdvice(
         : validateRouterBaseUrl(config.baseUrl || 'https://api.openai.com/v1', options?.urlValidation);
     const endpoint = `${base}/chat/completions`;
 
-    // Omit response_format for Otari/compatible routers so open-weight models never reject it
+    // Omit response_format for Otari/compatible routers so open-weight models never reject it;
+    // set explicit max_tokens so hosted Otari never rejects with context-window overflow (HTTP 400).
     const bodyPayload: Record<string, unknown> = {
       model,
       temperature: 0.1,
+      max_tokens: 1024,
       messages: [
         { role: 'system', content: systemPrompt },
         { role: 'user', content: userPrompt },
