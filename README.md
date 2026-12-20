@@ -20,7 +20,7 @@ curl -sS -X POST https://reproweb-agent.vercel.app/api/agent \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'
 ```
 
-> **Story, Process & ADRs**: See [Product Story & Evidence](docs/PRODUCT-STORY-AND-EVIDENCE.md) and [Architecture Decision Records](docs/ARCHITECTURE-DECISIONS.md) (`Vitest 35/35 PASS`, `Playwright E2E 2/2 PASS`, `npm run verify:prod` **15/15 PASS**).
+> **Story, Process & ADRs**: See [Product Story & Evidence](docs/PRODUCT-STORY-AND-EVIDENCE.md) and [Architecture Decision Records](docs/ARCHITECTURE-DECISIONS.md) (`Vitest 47/47 PASS`, `Playwright E2E 6/6 PASS` across desktop & 390px mobile, `npm run verify:prod` **18/18 PASS**, Official Stage 1 `conformance/check_site.mjs` **PASS**).
 
 ## What It Does
 **ReproWeb Agent** is a **WWAW MVP Profile 0.3** Open Agentic Website that turns raw browser failure traces (DOM clicks, failed network calls, console errors) into **Gatekeeper-verified, SHA-256 tamper-evident Playwright (`.spec.ts`) reproduction tests** with an **interactive live SVG Network Topology & `sly_data` Vault Boundary visualizer**, **consent-gated Federated Peer Composition** (including an independent published specialist peer `/peers/remediation-advisor/` + 1-click OWASP hostile-peer prompt-injection defense), and a **standard MCP `2025-03-26` Streamable HTTP** server.

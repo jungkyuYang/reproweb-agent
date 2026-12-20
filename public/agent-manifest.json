@@ -36,6 +36,16 @@
     "available": true,
     "endpoint": "/api/agent"
   },
+  "actions": {
+    "agentTools": [
+      "diagnose_browser_trace",
+      "verify_audit_seal"
+    ],
+    "descriptions": {
+      "diagnose_browser_trace": "Locally mask secrets in sly_data, extract the 2.5s causal browser failure chain, synthesize a Gatekeeper-verified Playwright .spec.ts test, and issue a SHA-256 audit seal.",
+      "verify_audit_seal": "Cryptographically verify the SHA-256 audit seal of the latest or supplied ReproWeb diagnostic run to confirm zero tampering."
+    }
+  },
   "theme": {
     "primary": "#2563eb"
   },

@@ -27,6 +27,7 @@ export interface CaptureByokPanelProps {
   byok: ByokConfig;
   profileSaved: boolean;
   onUpdateByok: (patch: Partial<ByokConfig>) => void;
+  onSaveApiKey: (keyOverride?: string) => void;
   onDeleteByokProfile: () => void;
   errorMsg: string | null;
   onClearError: () => void;
@@ -54,6 +55,7 @@ export function CaptureByokPanel({
   byok,
   profileSaved,
   onUpdateByok,
+  onSaveApiKey,
   onDeleteByokProfile,
   errorMsg,
   onClearError,
@@ -258,20 +260,18 @@ export function CaptureByokPanel({
         </div>
         {byok.provider === 'sandbox_fallback' ? (
           <p className="sandbox-active-note">
-            Active runtime: <code>{byok.model}</code> · 100% local · $0 · no API key required
+            Active runtime: <code>{byok.model}</code> · 100% local · $0 · no API key required (or paste a BYOK/Otari key below for live LLM tool-calling)
           </p>
         ) : (
-          <input
-            type="text"
-            className="key-input"
-            aria-label="Model ID"
-            placeholder="Model (e.g. openai/gpt-4o-mini)"
-            value={byok.model}
-            onChange={(e) => onUpdateByok({ model: e.target.value })}
-          />
-        )}
-        {byok.provider !== 'sandbox_fallback' && (
           <>
+            <input
+              type="text"
+              className="key-input"
+              aria-label="Model ID"
+              placeholder="Model (e.g. openai/gpt-4o-mini)"
+              value={byok.model}
+              onChange={(e) => onUpdateByok({ model: e.target.value })}
+            />
             <input
               type="url"
               className="key-input"
@@ -294,16 +294,33 @@ export function CaptureByokPanel({
                 ))}
               </div>
             )}
-            <input
-              type="password"
-              className="key-input"
-              aria-label="BYOK API Key"
-              placeholder="API key required for live BYOK mode (empty key halts with setup error)"
-              value={byok.apiKey}
-              onChange={(e) => onUpdateByok({ apiKey: e.target.value })}
-            />
           </>
         )}
+        <div className="key-save-row">
+          <input
+            type="password"
+            className="key-input key-save-input"
+            data-agent-check="key"
+            aria-label="BYOK API Key"
+            placeholder="BYOK API key (Otari otk_…, OpenAI sk-…, Anthropic, Gemini)"
+            value={byok.apiKey}
+            onChange={(e) => onUpdateByok({ apiKey: e.target.value })}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                onSaveApiKey(e.currentTarget.value);
+              }
+            }}
+          />
+          <button
+            type="button"
+            className="ghost-btn key-save-btn"
+            data-agent-check="key-save"
+            onClick={() => onSaveApiKey()}
+          >
+            Save Key
+          </button>
+        </div>
       </div>
 
       {errorMsg && (

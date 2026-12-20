@@ -125,10 +125,14 @@ export function validateAndBuildNetworkGraph(
     );
   }
 
-  // Verify edges target known tools or external URLs/MCP references
+  // Verify edges target known tools, grounded website_* site actions, or external URLs/MCP references
   for (const [parent, children] of edges.entries()) {
     for (const child of children) {
-      const isExternalRef = child.startsWith('http://') || child.startsWith('https://') || child.startsWith('/');
+      const isExternalRef =
+        child.startsWith('http://') ||
+        child.startsWith('https://') ||
+        child.startsWith('/') ||
+        child.startsWith('website_');
       if (!isExternalRef && !nodes.has(child)) {
         errors.push(`Tool "${parent}" references unknown downstream tool "${child}".`);
       }

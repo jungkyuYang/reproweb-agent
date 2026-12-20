@@ -19,6 +19,11 @@ import {
 import { inspectPublishedBundle, type SpecCheckResult } from './core/spec-validator.js';
 import type { ReproTrace, TimelineStep } from './core/trace-schema.js';
 import { SAMPLE_TRACE_FIXTURES } from './fixtures/sample-traces.js';
+import {
+  detectByokPatchFromKey,
+  runAgentChatTurn,
+  type AgentChatMessage,
+} from './runtime/agent-chat.js';
 import { runReproAgentNetwork, type AgentRunResult } from './runtime/agent-runner.js';
 import { DEFAULT_BYOK_CONFIG, type ByokConfig } from './runtime/byok-router.js';
 import {
@@ -82,6 +87,14 @@ export function App() {
     'Click "Pay $49" twice quickly to send 2 real browser fetch requests and capture a live race trace.'
   );
   const [rawBugLog, setRawBugLog] = useState<string>('');
+  const [chatMessages, setChatMessages] = useState<AgentChatMessage[]>([]);
+  const [chatInput, setChatInput] = useState<string>('');
+  const [chatBusy, setChatBusy] = useState<boolean>(false);
+  const [chatError, setChatError] = useState<string | null>(null);
+  const chatMessagesRef = useRef<AgentChatMessage[]>(chatMessages);
+  chatMessagesRef.current = chatMessages;
+  const traceJsonRef = useRef<string>(traceJson);
+  traceJsonRef.current = traceJson;
 
   const isBusy = running || runningShowcase;
 
@@ -143,10 +156,99 @@ export function App() {
   }, []);
 
   const updateByok = (patch: Partial<ByokConfig>) => {
-    const next = { ...byok, ...patch };
+    const next = { ...byokRef.current, ...patch };
+    byokRef.current = next;
     setByok(next);
     if (saveSessionByok(next)) setProfileSaved(true);
   };
+
+  const handleSaveApiKey = (keyOverride?: string) => {
+    const rawKey = (keyOverride ?? byokRef.current.apiKey).trim();
+    if (!rawKey) {
+      setErrorMsg('Enter an API key first, or use Sandbox (Free) mode with no key.');
+      return;
+    }
+    const patch = detectByokPatchFromKey(rawKey, byokRef.current);
+    const next = { ...byokRef.current, ...patch };
+    byokRef.current = next;
+    setByok(next);
+    if (saveSessionByok(next)) setProfileSaved(true);
+    setErrorMsg(null);
+    setChatError(null);
+    showToast(`BYOK key saved (${next.provider} · browser sessionStorage only).`, 'success');
+  };
+
+  const handleSendChat = useCallback(async () => {
+    const promptText = chatInput.trim();
+    if (!promptText || chatBusy) return;
+
+    let activeByok = byokRef.current;
+    if (activeByok.apiKey.trim() && activeByok.provider === 'sandbox_fallback') {
+      const patch = detectByokPatchFromKey(activeByok.apiKey, activeByok);
+      activeByok = { ...activeByok, ...patch };
+      byokRef.current = activeByok;
+      setByok(activeByok);
+      if (saveSessionByok(activeByok)) setProfileSaved(true);
+    }
+
+    const userMsg: AgentChatMessage = {
+      id: `u-${Date.now()}`,
+      role: 'user',
+      content: promptText,
+      timestamp: new Date().toISOString(),
+    };
+    setChatMessages((prev) => [...prev, userMsg]);
+    setChatInput('');
+    setChatError(null);
+    setChatBusy(true);
+
+    let activeTrace: ReproTrace | undefined;
+    try {
+      const parsed = JSON.parse(traceJsonRef.current) as ReproTrace;
+      if (parsed?.traceId && Array.isArray(parsed.events)) activeTrace = parsed;
+    } catch {
+      activeTrace = undefined;
+    }
+
+    try {
+      const turn = await runAgentChatTurn({
+        userMessage: promptText,
+        history: chatMessagesRef.current,
+        byok: activeByok,
+        activeTrace,
+        latestRun: resultRef.current ?? undefined,
+        manifestUrl: getManifestUrl(),
+        onDiagnosisResult: (run) => {
+          setResult(run);
+          setLiveSteps(run.auditRun.timeline);
+          setSealVerified('idle');
+          setTamperSimulated(false);
+          if (run.auditRun.verdict === 'APPROVED_CHECKPOINT') {
+            setShieldStats(recordShieldRun(run.auditRun.totalRedactions));
+          }
+        },
+      });
+
+      const appended: AgentChatMessage[] = turn.toolCalls.map((tc, idx) => ({
+        id: `t-${Date.now()}-${idx}`,
+        role: 'tool',
+        toolName: tc.name,
+        content: `Executed ${tc.name} (${tc.result.ok === false ? 'error' : 'ok'})`,
+        timestamp: new Date().toISOString(),
+      }));
+      appended.push({
+        id: `a-${Date.now()}`,
+        role: 'assistant',
+        content: turn.reply,
+        timestamp: new Date().toISOString(),
+      });
+      setChatMessages((prev) => [...prev, ...appended]);
+    } catch (err) {
+      setChatError(err instanceof Error ? err.message : 'Agent chat turn failed.');
+    } finally {
+      setChatBusy(false);
+    }
+  }, [chatInput, chatBusy]);
 
   const handleDeleteByokProfile = () => {
     clearSessionByok();
@@ -685,6 +787,7 @@ export function App() {
             byok={byok}
             profileSaved={profileSaved}
             onUpdateByok={updateByok}
+            onSaveApiKey={handleSaveApiKey}
             onDeleteByokProfile={handleDeleteByokProfile}
             errorMsg={errorMsg}
             onClearError={() => setErrorMsg(null)}
@@ -704,6 +807,12 @@ export function App() {
             running={running}
             isBusy={isBusy}
             onRunSampleCheckout={handleRunSampleCheckout}
+            chatMessages={chatMessages}
+            chatInput={chatInput}
+            onChatInputChange={setChatInput}
+            onSendChat={() => void handleSendChat()}
+            chatBusy={chatBusy}
+            chatError={chatError}
           />
 
           <SpecAuditPanel

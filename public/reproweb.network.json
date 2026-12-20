@@ -38,11 +38,13 @@
           "required": ["trace"]
         }
       },
-      "instructions": "Keep raw_trace strictly inside sly_data. Invoke causal_privacy_analyzer first so zero secrets leave the browser boundary. Pass only masked causal summaries to playwright_spec_builder and require conformance_gatekeeper PASS before issuing an audit seal.",
+      "instructions": "Keep raw_trace strictly inside sly_data. Invoke causal_privacy_analyzer first so zero secrets leave the browser boundary. Pass only masked causal summaries to playwright_spec_builder and require conformance_gatekeeper PASS before issuing an audit seal. Use website_diagnose_browser_trace to run the grounded local browser diagnostic pipeline and website_verify_audit_seal to verify cryptographic audit seals.",
       "tools": [
         "causal_privacy_analyzer",
         "playwright_spec_builder",
-        "conformance_gatekeeper"
+        "conformance_gatekeeper",
+        "website_diagnose_browser_trace",
+        "website_verify_audit_seal"
       ],
       "allow": {
         "to_downstream": {
@@ -144,6 +146,43 @@
         },
         "reads_sly_data": ["spec_code", "causal_summary"],
         "writes_sly_data": ["gate_report"]
+      }
+    },
+    {
+      "name": "website_diagnose_browser_trace",
+      "toolbox": "website_diagnose_browser_trace",
+      "function": {
+        "description": "Run the local ReproWeb diagnostic pipeline on a browser bug log or sample scenario: masks secrets in browser-local sly_data, extracts the 2.5s causal chain, synthesizes a Gatekeeper-verified Playwright .spec.ts test, and issues a SHA-256 audit seal.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "bug_log": {
+              "type": "string",
+              "description": "Optional raw browser error log, stack trace, or HTTP failure text to diagnose."
+            },
+            "scenario": {
+              "type": "string",
+              "enum": ["checkout_race", "auth_401", "csp_crash"],
+              "description": "Optional built-in sample failure trace to diagnose when no bug_log is given."
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "website_verify_audit_seal",
+      "toolbox": "website_verify_audit_seal",
+      "function": {
+        "description": "Cryptographically verify the SHA-256 audit seal of the latest ReproWeb diagnostic run to detect tampering.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "trace_id": {
+              "type": "string",
+              "description": "Optional traceId to verify (defaults to the most recent run in the workbench)."
+            }
+          }
+        }
       }
     }
   ]

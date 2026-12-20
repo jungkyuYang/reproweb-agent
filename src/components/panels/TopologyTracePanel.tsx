@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import type { FederatedPeerRunResult, PeerCompositionResult } from '../../core/peer-composer.js';
 import type { TimelineStep } from '../../core/trace-schema.js';
+import type { AgentChatMessage } from '../../runtime/agent-chat.js';
 import type { AgentRunResult } from '../../runtime/agent-runner.js';
 import { NetworkTopologyGraph } from '../NetworkTopologyGraph.tsx';
 import { EmptyState, Panel, StatusBadge } from '../ui/Primitives.tsx';
@@ -13,6 +14,12 @@ export interface TopologyTracePanelProps {
   running: boolean;
   isBusy: boolean;
   onRunSampleCheckout: () => void;
+  chatMessages: AgentChatMessage[];
+  chatInput: string;
+  onChatInputChange: (value: string) => void;
+  onSendChat: () => void;
+  chatBusy: boolean;
+  chatError: string | null;
 }
 
 export const TopologyTracePanel = memo(function TopologyTracePanel({
@@ -23,6 +30,12 @@ export const TopologyTracePanel = memo(function TopologyTracePanel({
   running,
   isBusy,
   onRunSampleCheckout,
+  chatMessages,
+  chatInput,
+  onChatInputChange,
+  onSendChat,
+  chatBusy,
+  chatError,
 }: TopologyTracePanelProps) {
   return (
     <Panel
@@ -44,6 +57,61 @@ export const TopologyTracePanel = memo(function TopologyTracePanel({
         peerComposed={peerComposed}
         federatedRun={federatedRun}
       />
+
+      <section className="agent-chat-box" aria-label="ReproWeb Agent Chat">
+        <div className="agent-chat-head">
+          <strong>Ask <code>repro_front_man</code> (Grounded Site Tools)</strong>
+          <span className="muted">Calls <code>website_diagnose_browser_trace</code> · <code>website_verify_audit_seal</code></span>
+        </div>
+        {chatMessages.length > 0 && (
+          <div className="agent-chat-log" role="log" aria-live="polite">
+            {chatMessages.map((msg) => (
+              <div key={msg.id} className={`agent-chat-msg role-${msg.role}`}>
+                <span className="agent-chat-role">
+                  {msg.role === 'user'
+                    ? 'You'
+                    : msg.role === 'tool'
+                      ? `Tool · ${msg.toolName ?? 'site_action'}`
+                      : 'ReproWeb Agent'}
+                </span>
+                <p>{msg.content}</p>
+              </div>
+            ))}
+          </div>
+        )}
+        {chatError && (
+          <p className="agent-chat-error" role="alert">
+            {chatError}
+          </p>
+        )}
+        <div className="agent-chat-composer">
+          <textarea
+            id="agent-chat-input"
+            className="agent-chat-input"
+            data-agent-check="input"
+            rows={2}
+            aria-label="Ask ReproWeb Agent"
+            placeholder="Ask ReproWeb Agent to diagnose a browser bug, redact secrets, or verify the audit seal..."
+            value={chatInput}
+            onChange={(e) => onChatInputChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                if (!chatBusy && !isBusy) onSendChat();
+              }
+            }}
+          />
+          <button
+            type="button"
+            className="ghost-btn agent-chat-send"
+            data-agent-check="send"
+            disabled={chatBusy || isBusy}
+            onClick={onSendChat}
+          >
+            {chatBusy ? 'Thinking…' : 'Send'}
+          </button>
+        </div>
+      </section>
 
       {result && (
         <div className="summary-strip">
