@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import handler, { type MinimalResponse } from '../api/agent.ts';
 import { validatePeerUrl } from '../src/core/a2a-inspector.ts';
@@ -308,5 +310,12 @@ describe('ReproWeb Agent P0 Security, SSRF, Injection & MCP 2025-03-26 Regressio
       badMock.res
     );
     expect((badMock.getBody() as { error?: { code: number } }).error?.code).toBe(-32602);
+  });
+
+  it('ships a branded, CSP-safe HTML 404 recovery page in public/404.html', () => {
+    const html = readFileSync(resolve(process.cwd(), 'public/404.html'), 'utf8');
+    expect(html).toContain('name="robots" content="noindex, nofollow"');
+    expect(html).toMatch(/<a\s[^>]*href="\/"/);
+    expect(html).not.toMatch(/<script\b/i);
   });
 });
