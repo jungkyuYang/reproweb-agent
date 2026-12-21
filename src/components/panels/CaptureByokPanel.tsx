@@ -306,7 +306,7 @@ export function CaptureByokPanel({
             value={byok.apiKey}
             onChange={(e) => onUpdateByok({ apiKey: e.target.value })}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') {
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 onSaveApiKey(e.currentTarget.value);
               }

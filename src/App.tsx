@@ -713,21 +713,21 @@ export function App() {
             </StatusBadge>
           </div>
           <nav className="spec-links" aria-label="Published agent specifications">
-            <a href="/agent-manifest.json" target="_blank" rel="noreferrer">
+            <a href="/agent-manifest.json" target="_blank" rel="noopener noreferrer">
               agent-manifest.json
             </a>
             {conformance?.networkUrl && (
-              <a href={conformance.networkUrl} target="_blank" rel="noreferrer">
+              <a href={conformance.networkUrl} target="_blank" rel="noopener noreferrer">
                 network.json
               </a>
             )}
-            <a href="/links.json" target="_blank" rel="noreferrer">
+            <a href="/links.json" target="_blank" rel="noopener noreferrer">
               links.json
             </a>
-            <a href="/agent-mcp.json" target="_blank" rel="noreferrer">
+            <a href="/agent-mcp.json" target="_blank" rel="noopener noreferrer">
               agent-mcp.json
             </a>
-            <a href="/.well-known/agent-card.json" target="_blank" rel="noreferrer">
+            <a href="/.well-known/agent-card.json" target="_blank" rel="noopener noreferrer">
               agent-card.json
             </a>
           </nav>

@@ -95,7 +95,7 @@ export const TopologyTracePanel = memo(function TopologyTracePanel({
             value={chatInput}
             onChange={(e) => onChatInputChange(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 if (!chatBusy && !isBusy) onSendChat();
               }
