@@ -23,6 +23,17 @@ html {
   overflow-y: scroll;
 }
 
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+.agent-chat-log,
+dialog {
+  overscroll-behavior: contain;
+}
+
 [hidden] {
   display: none !important;
 }
@@ -1192,7 +1203,8 @@ input[type='checkbox']:checked {
 .agent-chat-msg p {
   margin: 0;
   white-space: pre-wrap;
-  word-break: break-word;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
 }
 
 .agent-chat-error {
