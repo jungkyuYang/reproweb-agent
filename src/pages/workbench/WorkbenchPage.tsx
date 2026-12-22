@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CaptureByokPanel } from './components/panels/CaptureByokPanel.tsx';
-import { PeerComposerPanel } from './components/panels/PeerComposerPanel.tsx';
-import { SpecAuditPanel } from './components/panels/SpecAuditPanel.tsx';
-import { TopologyTracePanel } from './components/panels/TopologyTracePanel.tsx';
-import { AlertBanner, StatusBadge } from './components/ui/Primitives.tsx';
-import { fetchAndInspectA2APeer, type A2APeerReport } from './core/a2a-inspector.js';
-import { applySimulatedTamper, verifyAuditSealSha256 } from './core/audit-seal.js';
-import { parseRawBugLogToTrace } from './core/log-parser.js';
+import { CaptureByokPanel } from '../../widgets/capture-byok/CaptureByokPanel.tsx';
+import { PeerComposerPanel } from '../../widgets/peer-composer/PeerComposerPanel.tsx';
+import { SpecAuditPanel } from '../../widgets/spec-audit/SpecAuditPanel.tsx';
+import { TopologyTracePanel } from '../../widgets/topology-trace/TopologyTracePanel.tsx';
+import { AlertBanner, StatusBadge } from '../../shared/ui/Primitives.tsx';
+import { fetchAndInspectA2APeer, type A2APeerReport } from '../../entities/repro-trace/a2a-inspector.js';
+import { applySimulatedTamper, verifyAuditSealSha256 } from '../../entities/repro-trace/audit-seal.js';
+import { parseRawBugLogToTrace } from '../../entities/repro-trace/log-parser.js';
 import {
   buildHostilePeerSimulationPreview,
   composeConsentedPeerNetwork,
@@ -15,17 +15,17 @@ import {
   type FederatedPeerRunResult,
   type PeerCompositionResult,
   type PeerConsentPreview,
-} from './core/peer-composer.js';
-import { inspectPublishedBundle, type SpecCheckResult } from './core/spec-validator.js';
-import type { ReproTrace, TimelineStep } from './core/trace-schema.js';
-import { SAMPLE_TRACE_FIXTURES } from './fixtures/sample-traces.js';
+} from '../../entities/repro-trace/peer-composer.js';
+import { inspectPublishedBundle, type SpecCheckResult } from '../../entities/repro-trace/spec-validator.js';
+import type { ReproTrace, TimelineStep } from '../../entities/repro-trace/trace-schema.js';
+import { SAMPLE_TRACE_FIXTURES } from '../../entities/repro-trace/sample-traces.js';
 import {
   detectByokPatchFromKey,
   runAgentChatTurn,
   type AgentChatMessage,
-} from './runtime/agent-chat.js';
-import { runReproAgentNetwork, type AgentRunResult } from './runtime/agent-runner.js';
-import { DEFAULT_BYOK_CONFIG, type ByokConfig } from './runtime/byok-router.js';
+} from '../../features/agent-runtime/agent-chat.js';
+import { runReproAgentNetwork, type AgentRunResult } from '../../features/agent-runtime/agent-runner.js';
+import { DEFAULT_BYOK_CONFIG, type ByokConfig } from '../../features/agent-runtime/byok-router.js';
 import {
   buildPrProofMarkdown,
   clearSessionByok,
@@ -41,9 +41,9 @@ import {
   recordShieldRun,
   saveSessionByok,
   type ShieldMasteryStats,
-} from './services/browser-io.ts';
+} from '../../features/agent-runtime/browser-io.ts';
 
-export function App() {
+export function WorkbenchPage() {
   const initialParams = useRef(parseInitialWorkbenchParams()).current;
 
   const [selectedFixtureId, setSelectedFixtureId] = useState(SAMPLE_TRACE_FIXTURES[0]?.id ?? '');

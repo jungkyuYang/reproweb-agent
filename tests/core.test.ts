@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { extractCausalChain } from '../src/core/causal-chain.ts';
-import { maskSecrets, scanForUnmaskedSecrets } from '../src/core/masking.ts';
-import { generatePlaywrightSpec, validateGeneratedSpec } from '../src/core/playwright-gen.ts';
-import { inspectPublishedBundle } from '../src/core/spec-validator.ts';
-import type { ReproTrace } from '../src/core/trace-schema.ts';
+import { extractCausalChain } from '../src/entities/repro-trace/causal-chain.ts';
+import { maskSecrets, scanForUnmaskedSecrets } from '../src/entities/repro-trace/masking.ts';
+import { generatePlaywrightSpec, validateGeneratedSpec } from '../src/entities/repro-trace/playwright-gen.ts';
+import { inspectPublishedBundle } from '../src/entities/repro-trace/spec-validator.ts';
+import type { ReproTrace } from '../src/entities/repro-trace/trace-schema.ts';
 
 function readJson(relPath: string): Record<string, unknown> {
   const full = resolve(process.cwd(), relPath);

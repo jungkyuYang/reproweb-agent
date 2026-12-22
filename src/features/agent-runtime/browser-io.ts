@@ -1,4 +1,4 @@
-import { DEFAULT_BYOK_CONFIG, type ByokConfig, type LlmProviderId } from '../runtime/byok-router.js';
+import { DEFAULT_BYOK_CONFIG, type ByokConfig, type LlmProviderId } from './byok-router.js';
 
 export const BYOK_STORAGE_KEY = 'reproweb_byok_session_v1';
 export const SHIELD_STATS_KEY = 'reproweb_shield_stats_v1';

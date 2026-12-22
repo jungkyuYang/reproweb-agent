@@ -1,13 +1,13 @@
 import { memo } from 'react';
-import type { A2APeerReport } from '../../core/a2a-inspector.js';
+import type { A2APeerReport } from '../../entities/repro-trace/a2a-inspector.js';
 import type {
   FederatedPeerRunResult,
   PeerCompositionResult,
   PeerConsentPreview,
-} from '../../core/peer-composer.js';
-import type { AgentRunResult } from '../../runtime/agent-runner.js';
-import { getRuntimeOrigin } from '../../services/browser-io.ts';
-import { AlertBanner, CodeBlock, Panel, StatusBadge } from '../ui/Primitives.tsx';
+} from '../../entities/repro-trace/peer-composer.js';
+import type { AgentRunResult } from '../../features/agent-runtime/agent-runner.js';
+import { getRuntimeOrigin } from '../../features/agent-runtime/browser-io.ts';
+import { AlertBanner, CodeBlock, Panel, StatusBadge } from '../../shared/ui/Primitives.tsx';
 
 export interface PeerComposerPanelProps {
   peerUrl: string;

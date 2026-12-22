@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import manifestJson from '../public/agent-manifest.json';
 import networkJson from '../public/reproweb.network.json';
-import { validateOpenAgenticBundle } from '../src/core/spec-validator.js';
-import { detectByokPatchFromKey, runAgentChatTurn } from '../src/runtime/agent-chat.js';
-import { DEFAULT_BYOK_CONFIG } from '../src/runtime/byok-router.js';
+import { validateOpenAgenticBundle } from '../src/entities/repro-trace/spec-validator.js';
+import { detectByokPatchFromKey, runAgentChatTurn } from '../src/features/agent-runtime/agent-chat.js';
+import { DEFAULT_BYOK_CONFIG } from '../src/features/agent-runtime/byok-router.js';
 
 describe('WWAW 0.3 grounded site actions & browser-direct agent chat runtime', () => {
   it('validates published manifest actions.agentTools and website_* network tools', () => {

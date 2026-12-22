@@ -1,12 +1,12 @@
-import { computeAuditSealSha256, verifyAuditSealSha256 } from '../src/core/audit-seal.js';
-import { extractCausalChain } from '../src/core/causal-chain.js';
-import { neutralizePromptInjectionInObject } from '../src/core/injection-guard.js';
-import { parseRawBugLogToTrace } from '../src/core/log-parser.js';
-import { maskSecrets } from '../src/core/masking.js';
-import { generatePlaywrightSpec, validateGeneratedSpec } from '../src/core/playwright-gen.js';
-import { validateOpenAgenticBundle } from '../src/core/spec-validator.js';
-import type { ReproTrace } from '../src/core/trace-schema.js';
-import { SERVER_ALLOWED_LLM_HOSTS } from '../src/core/url-security.js';
+import { computeAuditSealSha256, verifyAuditSealSha256 } from '../src/entities/repro-trace/audit-seal.js';
+import { extractCausalChain } from '../src/entities/repro-trace/causal-chain.js';
+import { neutralizePromptInjectionInObject } from '../src/entities/repro-trace/injection-guard.js';
+import { parseRawBugLogToTrace } from '../src/entities/repro-trace/log-parser.js';
+import { maskSecrets } from '../src/entities/repro-trace/masking.js';
+import { generatePlaywrightSpec, validateGeneratedSpec } from '../src/entities/repro-trace/playwright-gen.js';
+import { validateOpenAgenticBundle } from '../src/entities/repro-trace/spec-validator.js';
+import type { ReproTrace } from '../src/entities/repro-trace/trace-schema.js';
+import { SERVER_ALLOWED_LLM_HOSTS } from '../src/shared/lib/url-security.js';
 import {
   ByokSetupError,
   DEFAULT_BYOK_CONFIG,
@@ -15,7 +15,7 @@ import {
   validateRouterBaseUrl,
   type ByokConfig,
   type LlmProviderId,
-} from '../src/runtime/byok-router.js';
+} from '../src/features/agent-runtime/byok-router.js';
 
 export interface MinimalRequest {
   method?: string;

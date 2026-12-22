@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CausalSummary } from '../src/core/trace-schema.ts';
+import type { CausalSummary } from '../src/entities/repro-trace/trace-schema.ts';
 import {
   ByokSetupError,
   DEFAULT_MODELS,
   requestRemediationAdvice,
   validateRouterBaseUrl,
-} from '../src/runtime/byok-router.ts';
+} from '../src/features/agent-runtime/byok-router.ts';
 
 const SAMPLE_SUMMARY: CausalSummary = {
   traceId: 'byok-test-001',

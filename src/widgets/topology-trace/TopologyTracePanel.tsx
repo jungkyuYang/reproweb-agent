@@ -1,10 +1,10 @@
 import { memo } from 'react';
-import type { FederatedPeerRunResult, PeerCompositionResult } from '../../core/peer-composer.js';
-import type { TimelineStep } from '../../core/trace-schema.js';
-import type { AgentChatMessage } from '../../runtime/agent-chat.js';
-import type { AgentRunResult } from '../../runtime/agent-runner.js';
-import { NetworkTopologyGraph } from '../NetworkTopologyGraph.tsx';
-import { EmptyState, Panel, StatusBadge } from '../ui/Primitives.tsx';
+import type { FederatedPeerRunResult, PeerCompositionResult } from '../../entities/repro-trace/peer-composer.js';
+import type { TimelineStep } from '../../entities/repro-trace/trace-schema.js';
+import type { AgentChatMessage } from '../../features/agent-runtime/agent-chat.js';
+import type { AgentRunResult } from '../../features/agent-runtime/agent-runner.js';
+import { NetworkTopologyGraph } from './NetworkTopologyGraph.tsx';
+import { EmptyState, Panel, StatusBadge } from '../../shared/ui/Primitives.tsx';
 
 export interface TopologyTracePanelProps {
   liveSteps: TimelineStep[];

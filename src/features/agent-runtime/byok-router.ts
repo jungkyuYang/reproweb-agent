@@ -1,5 +1,5 @@
-import type { CausalSummary } from '../core/trace-schema.js';
-import { isBlockedPrivateHost, isBrowserLocalDevRuntime, isLoopbackHostname } from '../core/url-security.js';
+import type { CausalSummary } from '../../entities/repro-trace/trace-schema.js';
+import { isBlockedPrivateHost, isBrowserLocalDevRuntime, isLoopbackHostname } from '../../shared/lib/url-security.js';
 
 export type LlmProviderId = 'sandbox_fallback' | 'mozilla_otari' | 'openai' | 'anthropic' | 'gemini';
 

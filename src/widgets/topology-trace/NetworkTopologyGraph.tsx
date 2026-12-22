@@ -1,7 +1,7 @@
 import { memo, useMemo, useState } from 'react';
-import type { FederatedPeerRunResult, PeerCompositionResult } from '../core/peer-composer.ts';
-import type { TimelineStep } from '../core/trace-schema.ts';
-import type { AgentRunResult } from '../runtime/agent-runner.ts';
+import type { FederatedPeerRunResult, PeerCompositionResult } from '../../entities/repro-trace/peer-composer.ts';
+import type { TimelineStep } from '../../entities/repro-trace/trace-schema.ts';
+import type { AgentRunResult } from '../../features/agent-runtime/agent-runner.ts';
 
 interface NetworkTopologyGraphProps {
   liveSteps: TimelineStep[];

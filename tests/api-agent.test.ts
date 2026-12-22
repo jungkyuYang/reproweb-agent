@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import handler, { type MinimalResponse } from '../api/agent.ts';
-import { SAMPLE_TRACE_FIXTURES } from '../src/fixtures/sample-traces.ts';
+import { SAMPLE_TRACE_FIXTURES } from '../src/entities/repro-trace/sample-traces.ts';
 
 function createMockRes() {
   const headers: Record<string, string> = {};

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SAMPLE_TRACE_FIXTURES } from '../src/fixtures/sample-traces.ts';
-import { runReproAgentNetwork } from '../src/runtime/agent-runner.ts';
-import { ByokSetupError } from '../src/runtime/byok-router.ts';
+import { SAMPLE_TRACE_FIXTURES } from '../src/entities/repro-trace/sample-traces.ts';
+import { runReproAgentNetwork } from '../src/features/agent-runtime/agent-runner.ts';
+import { ByokSetupError } from '../src/features/agent-runtime/byok-router.ts';
 
 afterEach(() => {
   vi.unstubAllGlobals();

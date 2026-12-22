@@ -1,18 +1,18 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { computeAuditSealSha256, verifyAuditSealSha256 } from '../src/core/audit-seal.ts';
-import { neutralizePromptInjectionInText, scanObjectForPromptInjection } from '../src/core/injection-guard.ts';
-import { maskSecrets } from '../src/core/masking.ts';
-import { validateAndBuildNetworkGraph } from '../src/core/network-graph.ts';
+import { computeAuditSealSha256, verifyAuditSealSha256 } from '../src/entities/repro-trace/audit-seal.ts';
+import { neutralizePromptInjectionInText, scanObjectForPromptInjection } from '../src/entities/repro-trace/injection-guard.ts';
+import { maskSecrets } from '../src/entities/repro-trace/masking.ts';
+import { validateAndBuildNetworkGraph } from '../src/entities/repro-trace/network-graph.ts';
 import {
   buildHostilePeerSimulationPreview,
   composeConsentedPeerNetwork,
   discoverPeerForConsent,
   executeFederatedRemediationPeer,
-} from '../src/core/peer-composer.ts';
-import { buildPlaywrightRoutePattern, generatePlaywrightSpec, validateGeneratedSpec } from '../src/core/playwright-gen.ts';
-import { validateOpenAgenticBundle } from '../src/core/spec-validator.ts';
+} from '../src/entities/repro-trace/peer-composer.ts';
+import { buildPlaywrightRoutePattern, generatePlaywrightSpec, validateGeneratedSpec } from '../src/entities/repro-trace/playwright-gen.ts';
+import { validateOpenAgenticBundle } from '../src/entities/repro-trace/spec-validator.ts';
 
 function readJson(relPath: string): Record<string, unknown> {
   return JSON.parse(readFileSync(resolve(process.cwd(), relPath), 'utf8')) as Record<string, unknown>;

@@ -1,4 +1,4 @@
-import type { ReproTrace } from '../core/trace-schema';
+import type { ReproTrace } from './trace-schema';
 
 export interface SampleTraceFixture {
   id: string;

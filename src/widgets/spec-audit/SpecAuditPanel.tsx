@@ -1,6 +1,6 @@
 import { memo } from 'react';
-import type { AgentRunResult } from '../../runtime/agent-runner.js';
-import { AlertBanner, CodeBlock, EmptyState, Panel } from '../ui/Primitives.tsx';
+import type { AgentRunResult } from '../../features/agent-runtime/agent-runner.js';
+import { AlertBanner, CodeBlock, EmptyState, Panel } from '../../shared/ui/Primitives.tsx';
 
 export interface SpecAuditPanelProps {
   result: AgentRunResult | null;

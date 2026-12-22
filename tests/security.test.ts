@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import handler, { type MinimalResponse } from '../api/agent.ts';
-import { validatePeerUrl } from '../src/core/a2a-inspector.ts';
-import { generatePlaywrightSpec } from '../src/core/playwright-gen.ts';
+import { validatePeerUrl } from '../src/entities/repro-trace/a2a-inspector.ts';
+import { generatePlaywrightSpec } from '../src/entities/repro-trace/playwright-gen.ts';
 
 function createMockRes() {
   let statusCode = 200;

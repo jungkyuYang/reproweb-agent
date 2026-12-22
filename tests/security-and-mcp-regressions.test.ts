@@ -2,15 +2,15 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import handler, { type MinimalResponse } from '../api/agent.ts';
-import { validatePeerUrl } from '../src/core/a2a-inspector.ts';
-import { extractCausalChain } from '../src/core/causal-chain.ts';
-import { parseRawBugLogToTrace } from '../src/core/log-parser.ts';
-import { maskSecrets } from '../src/core/masking.ts';
-import { validateAndBuildNetworkGraph } from '../src/core/network-graph.ts';
-import { discoverPeerForConsent } from '../src/core/peer-composer.ts';
-import { generatePlaywrightSpec } from '../src/core/playwright-gen.ts';
-import { ByokSetupError, validateRouterBaseUrl } from '../src/runtime/byok-router.ts';
-import { SERVER_ALLOWED_LLM_HOSTS } from '../src/core/url-security.ts';
+import { validatePeerUrl } from '../src/entities/repro-trace/a2a-inspector.ts';
+import { extractCausalChain } from '../src/entities/repro-trace/causal-chain.ts';
+import { parseRawBugLogToTrace } from '../src/entities/repro-trace/log-parser.ts';
+import { maskSecrets } from '../src/entities/repro-trace/masking.ts';
+import { validateAndBuildNetworkGraph } from '../src/entities/repro-trace/network-graph.ts';
+import { discoverPeerForConsent } from '../src/entities/repro-trace/peer-composer.ts';
+import { generatePlaywrightSpec } from '../src/entities/repro-trace/playwright-gen.ts';
+import { ByokSetupError, validateRouterBaseUrl } from '../src/features/agent-runtime/byok-router.ts';
+import { SERVER_ALLOWED_LLM_HOSTS } from '../src/shared/lib/url-security.ts';
 
 function createMockRes() {
   const headers: Record<string, string> = {};

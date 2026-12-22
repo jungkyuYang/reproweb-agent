@@ -1,7 +1,7 @@
-import { verifyAuditSealSha256 } from '../core/audit-seal.js';
-import { parseRawBugLogToTrace } from '../core/log-parser.js';
-import type { ReproTrace } from '../core/trace-schema.js';
-import { SAMPLE_TRACE_FIXTURES } from '../fixtures/sample-traces.js';
+import { verifyAuditSealSha256 } from '../../entities/repro-trace/audit-seal.js';
+import { parseRawBugLogToTrace } from '../../entities/repro-trace/log-parser.js';
+import type { ReproTrace } from '../../entities/repro-trace/trace-schema.js';
+import { SAMPLE_TRACE_FIXTURES } from '../../entities/repro-trace/sample-traces.js';
 import { runReproAgentNetwork, type AgentRunResult } from './agent-runner.js';
 import {
   ByokSetupError,
@@ -12,7 +12,7 @@ import {
   type ByokConfig,
   type LlmProviderId,
 } from './byok-router.js';
-import bundledNetworkJson from '../../public/reproweb.network.json';
+import bundledNetworkJson from '../../../public/reproweb.network.json';
 
 export interface AgentChatMessage {
   id: string;

@@ -1,4 +1,4 @@
-import { isBlockedPrivateHost, isBrowserLocalDevRuntime, isLoopbackHostname } from './url-security.js';
+import { isBlockedPrivateHost, isBrowserLocalDevRuntime, isLoopbackHostname } from '../../shared/lib/url-security.js';
 import { scanObjectForPromptInjection, type InjectionScanResult } from './injection-guard.js';
 import { scanForUnmaskedSecrets } from './masking.js';
 import { validateAndBuildNetworkGraph, type NetworkGraphValidation } from './network-graph.js';

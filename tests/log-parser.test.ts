@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import handler, { type MinimalRequest, type MinimalResponse } from '../api/agent.ts';
-import { applySimulatedTamper } from '../src/core/audit-seal.ts';
-import { parseRawBugLogToTrace } from '../src/core/log-parser.ts';
-import { buildPrProofMarkdown } from '../src/services/browser-io.ts';
+import { applySimulatedTamper } from '../src/entities/repro-trace/audit-seal.ts';
+import { parseRawBugLogToTrace } from '../src/entities/repro-trace/log-parser.ts';
+import { buildPrProofMarkdown } from '../src/features/agent-runtime/browser-io.ts';
 
 function invokeHandler(req: MinimalRequest) {
   let statusCode = 200;

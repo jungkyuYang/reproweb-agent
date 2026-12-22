@@ -1,12 +1,12 @@
-import { SAMPLE_TRACE_FIXTURES } from '../../fixtures/sample-traces.js';
+import { SAMPLE_TRACE_FIXTURES } from '../../entities/repro-trace/sample-traces.js';
 import {
   DEFAULT_BASE_URLS,
   DEFAULT_MODELS,
   OTARI_PRESET_URLS,
   type ByokConfig,
   type LlmProviderId,
-} from '../../runtime/byok-router.js';
-import { AlertBanner, Panel } from '../ui/Primitives.tsx';
+} from '../../features/agent-runtime/byok-router.js';
+import { AlertBanner, Panel } from '../../shared/ui/Primitives.tsx';
 
 export interface CaptureByokPanelProps {
   inputTab: 'live' | 'log' | 'fixtures';

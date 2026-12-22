@@ -1,4 +1,4 @@
-import { isBlockedPrivateHost, isBrowserLocalDevRuntime, isLoopbackHostname } from './url-security.js';
+import { isBlockedPrivateHost, isBrowserLocalDevRuntime, isLoopbackHostname } from '../../shared/lib/url-security.js';
 
 export interface A2APeerReport {
   targetUrl: string;

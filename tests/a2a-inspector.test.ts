@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { inspectAgentCardPayload } from '../src/core/a2a-inspector.ts';
+import { inspectAgentCardPayload } from '../src/entities/repro-trace/a2a-inspector.ts';
 
 describe('A2A Peer Inspector', () => {
   it('scores our own .well-known/agent-card.json at 100/100 compatible', () => {
