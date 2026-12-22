@@ -111,4 +111,49 @@ describe('Security Hardening & Red-Team Guards', () => {
       expect(rt?.inputSchema?.required ?? []).toEqual(staticTool.inputSchema?.required ?? []);
     }
   });
+
+  it('redacts PEM private keys and modern 2026 AI/SaaS provider keys in parity with ReproSnap sanitizer', async () => {
+    const res = createMockRes();
+    await handler(
+      {
+        method: 'POST',
+        body: {
+          jsonrpc: '2.0',
+          id: 'modern-keys-1',
+          method: 'tools/call',
+          params: {
+            name: 'diagnose_and_synthesize_repro',
+            arguments: {
+              url: 'https://shop.example.com/checkout',
+              errorLog: [
+                'Click [data-testid="pay-submit"] POST /api/pay 500',
+                '-----BEGIN RSA PRIVATE KEY-----\nMIIEpAIBAAKCAQEAzFAKEKEYDATA1234567890\n-----END RSA PRIVATE KEY-----',
+                'pplx-1234567890abcdefghijklmnop',
+                'xai-9876543210zyxwvutsrqponmlk',
+                'lin_api_AbCdEfGhIjKlMnOpQrStUvWxYz',
+                'sbp_1234567890abcdef1234567890',
+                'sb_secret_AbCdEfGhIjKlMnOpQrStUvWx',
+                're_1234567890AbCdEfGhIjKlMnOp',
+              ].join(' '),
+            },
+          },
+        },
+      },
+      res.res
+    );
+    expect(res.getStatus()).toBe(200);
+    const wire = JSON.stringify(res.getBody());
+    expect(wire).toContain('APPROVED_CHECKPOINT');
+    for (const leaked of [
+      'MIIEpAIBAAKCAQEAzFAKEKEYDATA1234567890',
+      'pplx-1234567890',
+      'xai-9876543210',
+      'lin_api_AbCdEfGh',
+      'sbp_1234567890',
+      'sb_secret_AbCdEfGh',
+      're_1234567890',
+    ]) {
+      expect(wire).not.toContain(leaked);
+    }
+  });
 });

@@ -8,10 +8,15 @@ interface SecretRule {
 
 /**
  * Zero-Leak local redaction rules unified with ReproSnap Chrome MV3 sanitizer:
- * covers JWTs, Bearer/Basic auth, URL credentials, OpenAI/Anthropic/Google/Slack/GitHub/AWS/Stripe keys,
+ * covers PEM private keys, JWTs, Bearer/Basic auth, URL credentials, OpenAI/Anthropic/Google/Perplexity/xAI/Linear/Supabase/Resend/GitLab/npm/HF/SendGrid/Slack/GitHub/AWS/Stripe keys,
  * URL query/hash secrets, JSON secret fields, emails (preserving RFC 2606 redacted@example.invalid), and card numbers.
  */
 const SECRET_RULES: SecretRule[] = [
+  {
+    id: 'pem_private_key',
+    pattern: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g,
+    replacement: '[REDACTED_PRIVATE_KEY]',
+  },
   {
     id: 'jwt_token',
     pattern: /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g,
@@ -35,7 +40,7 @@ const SECRET_RULES: SecretRule[] = [
   {
     id: 'provider_api_key',
     pattern:
-      /\b(?:sk-(?:proj-|ant-|live-|test-)?[A-Za-z0-9_-]{16,}|(?:pk|rk)_(?:live|test)_[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{30,}|xox[baprs]-[A-Za-z0-9-]{10,})\b/g,
+      /\b(?:sk-(?:proj-|svcacct-|ant-api\d+-|ant-|live-|test-)?[A-Za-z0-9_-]{16,}|(?:sk|pk|rk)_(?:live|test|proj)?_[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{30,}|xox[baprs]-[A-Za-z0-9-]{10,}|glpat-[A-Za-z0-9_-]{20,}|npm_[A-Za-z0-9]{20,}|hf_[A-Za-z0-9]{20,}|SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}|(?:pplx|xai)-[A-Za-z0-9_-]{20,}|lin_api_[A-Za-z0-9]{20,}|(?:sbp|sb_secret)_[A-Za-z0-9_-]{20,}|re_[A-Za-z0-9_]{20,})\b/g,
     replacement: '[REDACTED_API_KEY]',
   },
   {

@@ -2,13 +2,28 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const targetUrl = process.argv[2];
+const args = process.argv.slice(2);
+const verifyOnly = args.includes('--verify-only');
+const positionalUrl = args.find((a) => !a.startsWith('--'));
+
+let targetUrl = positionalUrl;
+if (!targetUrl && verifyOnly) {
+  try {
+    const links = JSON.parse(readFileSync(resolve(process.cwd(), 'public/links.json'), 'utf8'));
+    if (typeof links.origin === 'string' && /^https?:\/\//.test(links.origin)) {
+      targetUrl = links.origin;
+    }
+  } catch {
+    // Fall back to canonical live URL below
+  }
+  targetUrl = targetUrl || 'https://reproweb-agent.vercel.app';
+}
+
 if (!targetUrl) {
   console.error('Usage: node scripts/sync-live-url.mjs <https://your-live-domain.vercel.app> [--verify-only]');
   process.exit(1);
 }
 
-const verifyOnly = process.argv.includes('--verify-only');
 const parsed = new URL(targetUrl);
 const origin = parsed.origin;
 const domain = parsed.host;
