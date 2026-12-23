@@ -12,10 +12,14 @@ export function loadShieldStats(): ShieldMasteryStats {
   try {
     const raw = localStorage.getItem(SHIELD_STATS_KEY);
     if (!raw) return { runsVerified: 0, secretsShielded: 0 };
-    const parsed = JSON.parse(raw) as Partial<ShieldMasteryStats>;
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { runsVerified: 0, secretsShielded: 0 };
+    }
+    const obj = parsed as Partial<ShieldMasteryStats>;
     return {
-      runsVerified: Math.max(0, Math.trunc(Number(parsed.runsVerified) || 0)),
-      secretsShielded: Math.max(0, Math.trunc(Number(parsed.secretsShielded) || 0)),
+      runsVerified: Math.max(0, Math.trunc(Number(obj.runsVerified) || 0)),
+      secretsShielded: Math.max(0, Math.trunc(Number(obj.secretsShielded) || 0)),
     };
   } catch {
     return { runsVerified: 0, secretsShielded: 0 };
@@ -36,6 +40,14 @@ export function recordShieldRun(secretsRedacted: number): ShieldMasteryStats {
   return next;
 }
 
+function sanitizeInlineMd(value: unknown, fallback = ''): string {
+  const cleaned = String(value ?? fallback)
+    .replace(/[\r\n\u0000-\u001f]+/g, ' ')
+    .replace(/`/g, "'")
+    .trim();
+  return cleaned || fallback;
+}
+
 export function buildPrProofMarkdown(params: {
   runId: string;
   verdict: string;
@@ -45,13 +57,14 @@ export function buildPrProofMarkdown(params: {
   auditSealSha256?: string;
   rootCause: string;
 }): string {
-  const sealShort = params.auditSealSha256 ? params.auditSealSha256.slice(0, 16) : 'unsealed';
+  const sealShort = params.auditSealSha256 ? sanitizeInlineMd(params.auditSealSha256.slice(0, 16), 'unsealed') : 'unsealed';
+  const duration = Number.isFinite(params.durationMs) ? Math.max(0, Math.trunc(params.durationMs)) : 0;
   return [
     `### 🛡️ ReproWeb Zero-Leak Diagnostic Proof`,
-    `- **Verdict**: \`${params.verdict}\` (${params.durationMs}ms · Run \`${params.runId}\`)`,
-    `- **Privacy Shield**: \`${params.totalRedactions}\` secret(s) locally redacted · \`${params.unmaskedSecretCount}\` unmasked leaks`,
+    `- **Verdict**: \`${sanitizeInlineMd(params.verdict, 'UNKNOWN')}\` (${duration}ms · Run \`${sanitizeInlineMd(params.runId, 'unknown')}\`)`,
+    `- **Privacy Shield**: \`${Math.max(0, Math.trunc(Number(params.totalRedactions) || 0))}\` secret(s) locally redacted · \`${Math.max(0, Math.trunc(Number(params.unmaskedSecretCount) || 0))}\` unmasked leaks`,
     `- **SHA-256 Audit Seal**: \`${sealShort}…\``,
-    `- **Root Cause**: ${params.rootCause}`,
+    `- **Root Cause**: ${sanitizeInlineMd(params.rootCause, 'Not determined')}`,
   ].join('\n');
 }
 const VALID_PROVIDERS = new Set<LlmProviderId>([
@@ -94,9 +107,21 @@ export function loadSessionByok(): ByokConfig {
   try {
     const raw = sessionStorage.getItem(BYOK_STORAGE_KEY);
     if (!raw) return DEFAULT_BYOK_CONFIG;
-    const parsed = JSON.parse(raw) as Partial<ByokConfig>;
-    const provider = parsed.provider && VALID_PROVIDERS.has(parsed.provider) ? parsed.provider : 'sandbox_fallback';
-    return { ...DEFAULT_BYOK_CONFIG, ...parsed, provider };
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return DEFAULT_BYOK_CONFIG;
+    }
+    const obj = parsed as Record<string, unknown>;
+    const provider =
+      typeof obj.provider === 'string' && VALID_PROVIDERS.has(obj.provider as LlmProviderId)
+        ? (obj.provider as LlmProviderId)
+        : 'sandbox_fallback';
+    return {
+      provider,
+      model: typeof obj.model === 'string' ? obj.model : DEFAULT_BYOK_CONFIG.model,
+      apiKey: typeof obj.apiKey === 'string' ? obj.apiKey : '',
+      baseUrl: typeof obj.baseUrl === 'string' ? obj.baseUrl : DEFAULT_BYOK_CONFIG.baseUrl,
+    };
   } catch {
     return DEFAULT_BYOK_CONFIG;
   }

@@ -169,24 +169,28 @@ export function buildDeterministicAdvice(
 function parseJsonPayload(raw: string): { rootCause?: string; recommendedFix?: string; specCode?: string } | null {
   const cleaned = raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
   if (!cleaned) return null;
-  try {
-    return JSON.parse(cleaned) as { rootCause?: string; recommendedFix?: string; specCode?: string };
-  } catch {
-    const start = cleaned.indexOf('{');
-    const end = cleaned.lastIndexOf('}');
-    if (start >= 0 && end > start) {
-      try {
-        return JSON.parse(cleaned.slice(start, end + 1)) as {
-          rootCause?: string;
-          recommendedFix?: string;
-          specCode?: string;
-        };
-      } catch {
-        return null;
-      }
+  const extract = (text: string): { rootCause?: string; recommendedFix?: string; specCode?: string } | null => {
+    try {
+      const parsed = JSON.parse(text) as unknown;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+      const obj = parsed as Record<string, unknown>;
+      return {
+        rootCause: typeof obj.rootCause === 'string' ? obj.rootCause.trim() : undefined,
+        recommendedFix: typeof obj.recommendedFix === 'string' ? obj.recommendedFix.trim() : undefined,
+        specCode: typeof obj.specCode === 'string' ? obj.specCode : undefined,
+      };
+    } catch {
+      return null;
     }
-    return null;
+  };
+  const direct = extract(cleaned);
+  if (direct) return direct;
+  const start = cleaned.indexOf('{');
+  const end = cleaned.lastIndexOf('}');
+  if (start >= 0 && end > start) {
+    return extract(cleaned.slice(start, end + 1));
   }
+  return null;
 }
 
 function resolveModel(config: ByokConfig): string {
@@ -269,10 +273,10 @@ export async function requestRemediationAdvice(
       );
     }
 
-    const data = (await res.json()) as {
+    const data = (await res.json().catch(() => null)) as {
       choices?: Array<{ message?: { content?: string } }>;
-    };
-    const parsed = parseJsonPayload(data.choices?.[0]?.message?.content ?? '');
+    } | null;
+    const parsed = parseJsonPayload(data?.choices?.[0]?.message?.content ?? '');
     if (!parsed?.rootCause || !parsed?.recommendedFix) {
       throw new ByokSetupError(
         `BYOK provider "${config.provider}" returned non-JSON or incomplete response for model "${model}".`
@@ -310,8 +314,8 @@ export async function requestRemediationAdvice(
     if (!res.ok) {
       throw new ByokSetupError(`Anthropic API returned HTTP ${res.status}. Check your API key and model "${model}".`);
     }
-    const data = (await res.json()) as { content?: Array<{ text?: string }> };
-    const parsed = parseJsonPayload(data.content?.[0]?.text ?? '');
+    const data = (await res.json().catch(() => null)) as { content?: Array<{ text?: string }> } | null;
+    const parsed = parseJsonPayload(data?.content?.[0]?.text ?? '');
     if (!parsed?.rootCause || !parsed?.recommendedFix) {
       throw new ByokSetupError(`Anthropic returned a non-JSON response for model "${model}".`);
     }
@@ -348,10 +352,10 @@ export async function requestRemediationAdvice(
     if (!res.ok) {
       throw new ByokSetupError(`Gemini API returned HTTP ${res.status}. Check your API key and model "${model}".`);
     }
-    const data = (await res.json()) as {
+    const data = (await res.json().catch(() => null)) as {
       candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    const parsed = parseJsonPayload(data.candidates?.[0]?.content?.parts?.[0]?.text ?? '');
+    } | null;
+    const parsed = parseJsonPayload(data?.candidates?.[0]?.content?.parts?.[0]?.text ?? '');
     if (!parsed?.rootCause || !parsed?.recommendedFix) {
       throw new ByokSetupError(`Gemini returned a non-JSON response for model "${model}".`);
     }
