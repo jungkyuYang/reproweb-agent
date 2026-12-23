@@ -112,6 +112,9 @@ export async function fetchAndInspectA2APeer(
   if (!response.ok) {
     throw new Error(`HTTP ${response.status} while fetching ${cardUrl}`);
   }
-  const payload = (await response.json()) as Record<string, unknown>;
-  return inspectAgentCardPayload(cardUrl, payload);
+  const rawPayload = (await response.json()) as unknown;
+  if (!rawPayload || typeof rawPayload !== 'object' || Array.isArray(rawPayload)) {
+    throw new Error('Invalid A2A agent-card JSON: expected a JSON object.');
+  }
+  return inspectAgentCardPayload(cardUrl, rawPayload as Record<string, unknown>);
 }

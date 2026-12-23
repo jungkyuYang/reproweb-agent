@@ -84,7 +84,7 @@ export function parseRawBugLogToTrace(
   const runtimeErrorRegex =
     /(?:TypeError|ReferenceError|RangeError|SyntaxError|Error:|Uncaught|Unhandled|\[console\.error\]|\[window\.onerror\]|\[unhandledrejection\]|Conflict|409|500|502|503|401|403|429)/i;
   const credentialRegex =
-    /(?:Authorization:|Bearer\s+|eyJ[A-Za-z0-9_-]+\.|sk-(?:proj-|ant-|svcacct-)?|AIza[0-9A-Za-z_-]{20,}|AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9_]{16,}|glpat-[A-Za-z0-9_-]{12,}|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/i;
+    /(?:-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|Authorization:|Bearer\s+|eyJ[A-Za-z0-9_-]+\.|sk-(?:proj-|ant-|svcacct-)?|gsk_[A-Za-z0-9]{16,}|xai-[A-Za-z0-9_-]{16,}|npm_[A-Za-z0-9]{16,}|hf_[A-Za-z0-9]{16,}|SG\.[A-Za-z0-9_-]{10,}|xox[baprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{20,}|AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9_]{16,}|glpat-[A-Za-z0-9_-]{12,}|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/i;
 
   const lines = text
     .split(/\r?\n/)

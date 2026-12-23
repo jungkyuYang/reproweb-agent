@@ -236,6 +236,8 @@ export default async function handler(req: MinimalRequest, res: MinimalResponse)
     'Content-Type, X-LLM-API-Key, X-LLM-Provider, X-LLM-Model, X-LLM-Base-Url'
   );
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Cache-Control', 'no-store');
 
   if (req.method === 'OPTIONS') {
@@ -244,9 +246,19 @@ export default async function handler(req: MinimalRequest, res: MinimalResponse)
   }
 
   // Interactive demo endpoint for real browser fetch race capture (no secrets persisted)
-  if (req.url && req.url.includes('demo=checkout')) {
-    const attemptMatch = req.url.match(/attempt=(\d+)/);
-    const attempt = attemptMatch ? Number(attemptMatch[1]) : 1;
+  let reqSearchParams: URLSearchParams | null = null;
+  try {
+    reqSearchParams = new URL(req.url || '/api/agent', 'https://reproweb.local').searchParams;
+  } catch {
+    reqSearchParams = null;
+  }
+  if (reqSearchParams?.get('demo') === 'checkout') {
+    if (req.method !== 'GET' && req.method !== 'POST') {
+      res.status(405).json({ error: 'Method not allowed. Use GET or POST.' });
+      return;
+    }
+    const rawAttempt = Number(reqSearchParams.get('attempt') ?? '1');
+    const attempt = Number.isFinite(rawAttempt) && rawAttempt >= 1 ? Math.floor(rawAttempt) : 1;
     if (attempt >= 2) {
       res.status(409).json({
         error: 'Conflict: duplicate checkout submission detected without Idempotency-Key',
@@ -443,7 +455,10 @@ export default async function handler(req: MinimalRequest, res: MinimalResponse)
                 ? args.log
                 : null;
         const customUrl = typeof args.url === 'string' ? args.url : undefined;
-        const windowMs = typeof args.windowMs === 'number' && args.windowMs > 0 ? args.windowMs : 2500;
+        const windowMs =
+          typeof args.windowMs === 'number' && Number.isFinite(args.windowMs) && args.windowMs > 0
+            ? Math.max(100, Math.min(60_000, Math.round(args.windowMs)))
+            : 2500;
         const rawTrace =
           args.trace !== undefined
             ? args.trace
@@ -592,7 +607,10 @@ export default async function handler(req: MinimalRequest, res: MinimalResponse)
   // Direct REST JSON endpoint (backwards-compatible)
   const rawLogText = typeof body.errorLog === 'string' ? body.errorLog : null;
   const customUrl = typeof body.url === 'string' ? body.url : undefined;
-  const windowMs = typeof body.windowMs === 'number' && body.windowMs > 0 ? body.windowMs : 2500;
+  const windowMs =
+    typeof body.windowMs === 'number' && Number.isFinite(body.windowMs) && body.windowMs > 0
+      ? Math.max(100, Math.min(60_000, Math.round(body.windowMs)))
+      : 2500;
   const rawTrace = (
     body.trace ?? (rawLogText ? parseRawBugLogToTrace(rawLogText, customUrl) : DEFAULT_TRACE)
   ) as ReproTrace | undefined;
