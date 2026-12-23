@@ -63,9 +63,16 @@ export function CaptureByokPanel({
   onRun,
   isBusy,
 }: CaptureByokPanelProps) {
+  const inputTabIndex = inputTab === 'live' ? 0 : inputTab === 'log' ? 1 : 2;
   return (
     <Panel title="1. Live Bug Capture & BYOK Router" subtitle="Zero-Leak Local First">
-      <div className="tab-row" role="tablist" aria-label="Bug trace input mode">
+      <div
+        className="tab-row tab-row-sliding"
+        role="tablist"
+        aria-label="Bug trace input mode"
+        style={{ '--tab-index': inputTabIndex } as React.CSSProperties}
+      >
+        <span className="tab-indicator" aria-hidden="true" />
         <button
           id="tab-input-live"
           type="button"
@@ -356,9 +363,20 @@ export function CaptureByokPanel({
         </AlertBanner>
       )}
 
-      <button type="button" className="run-btn" onClick={onRun} disabled={isBusy}>
+      <button
+        type="button"
+        className="run-btn"
+        onClick={onRun}
+        disabled={isBusy}
+        aria-describedby={isBusy ? 'run-disabled-hint' : undefined}
+      >
         {isBusy ? 'Running Declarative Network...' : 'Run Declarative Diagnostic Network'}
       </button>
+      {isBusy && (
+        <p id="run-disabled-hint" className="disabled-reason-hint">
+          Diagnostic network is running — controls unlock automatically when the run finishes.
+        </p>
+      )}
     </Panel>
   );
 }

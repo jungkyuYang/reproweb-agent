@@ -56,7 +56,8 @@ export function AlertBanner({
   if (tone === 'offline') {
     return (
       <div className="offline-banner" role="status" aria-live="polite">
-        {children}
+        <span>{children}</span>
+        {actions ? <div className="action-row">{actions}</div> : null}
       </div>
     );
   }

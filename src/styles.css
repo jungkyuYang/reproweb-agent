@@ -95,6 +95,11 @@ body {
   border: 1px solid rgba(245, 158, 11, 0.45);
   color: #fde68a;
   font-size: 0.82rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
 }
 
 .toast-banner {
@@ -105,6 +110,9 @@ body {
   z-index: 60;
   width: max-content;
   max-width: min(460px, calc(100vw - 24px));
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
   padding: 11px 16px;
   border-radius: 12px;
   background: #0f172a;
@@ -113,10 +121,41 @@ body {
   font-size: 0.82rem;
   font-weight: 600;
   line-height: 1.4;
-  text-align: center;
+  text-align: left;
   cursor: pointer;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
   animation: toast-rise 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.toast-undo-btn {
+  flex: 0 0 auto;
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--accent);
+  background: rgba(56, 189, 248, 0.16);
+  color: var(--accent);
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.toast-undo-btn:hover {
+  background: var(--accent);
+  color: #090b12;
+}
+
+.disabled-reason-hint {
+  margin: -4px 0 0;
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.badge,
+.pill,
+.chip,
+.shield-mastery-pill {
+  font-variant-numeric: tabular-nums;
 }
 
 .toast-banner.toast-success {
@@ -729,8 +768,26 @@ input {
 }
 
 .tab-row {
+  position: relative;
   display: flex;
   gap: 6px;
+}
+
+.tab-row-sliding {
+  padding-bottom: 5px;
+}
+
+.tab-indicator {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: calc((100% - 12px) / 3);
+  height: 2.5px;
+  border-radius: 999px;
+  background: var(--accent);
+  pointer-events: none;
+  transform: translateX(calc(var(--tab-index, 0) * (100% + 6px)));
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .tab-btn {

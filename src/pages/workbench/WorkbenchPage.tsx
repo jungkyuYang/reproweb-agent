@@ -74,8 +74,14 @@ export function WorkbenchPage() {
   const [isOffline, setIsOffline] = useState<boolean>(
     () => typeof navigator !== 'undefined' && navigator.onLine === false
   );
-  const [toast, setToast] = useState<{ msg: string; tone: 'info' | 'success' | 'warn' } | null>(null);
+  const [toast, setToast] = useState<{
+    msg: string;
+    tone: 'info' | 'success' | 'warn';
+    undoLabel?: string;
+    onUndo?: () => void;
+  } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const toastDurationRef = useRef<number>(3000);
   const copyTimerRef = useRef<number | null>(null);
   const proofTimerRef = useRef<number | null>(null);
 
@@ -111,14 +117,35 @@ export function WorkbenchPage() {
   const peerComposedRef = useRef(peerComposed);
   peerComposedRef.current = peerComposed;
 
-  const showToast = useCallback((msg: string, tone: 'info' | 'success' | 'warn' = 'info') => {
-    setToast({ msg, tone });
+  const scheduleToastDismiss = useCallback((ms: number) => {
     if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => {
       setToast(null);
       toastTimerRef.current = null;
-    }, 3000);
+    }, ms);
   }, []);
+
+  const pauseToastDismiss = useCallback(() => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+  }, []);
+
+  const showToast = useCallback(
+    (
+      msg: string,
+      tone: 'info' | 'success' | 'warn' = 'info',
+      opts?: { undoLabel?: string; onUndo?: () => void }
+    ) => {
+      const hasUndo = typeof opts?.onUndo === 'function';
+      const ms = hasUndo ? 5000 : 3000;
+      toastDurationRef.current = ms;
+      setToast({ msg, tone, undoLabel: opts?.undoLabel, onUndo: opts?.onUndo });
+      scheduleToastDismiss(ms);
+    },
+    [scheduleToastDismiss]
+  );
 
   useEffect(() => {
     const onOnline = () => setIsOffline(false);
@@ -251,11 +278,22 @@ export function WorkbenchPage() {
   }, [chatInput, chatBusy]);
 
   const handleDeleteByokProfile = () => {
+    const prevByok = { ...byokRef.current };
+    const prevSaved = profileSaved;
     clearSessionByok();
+    byokRef.current = DEFAULT_BYOK_CONFIG;
     setByok(DEFAULT_BYOK_CONFIG);
     setProfileSaved(false);
     setErrorMsg(null);
-    showToast('Saved BYOK profile deleted (switched to Free Sandbox).');
+    showToast('Saved BYOK profile deleted (switched to Free Sandbox).', 'info', {
+      undoLabel: 'Undo',
+      onUndo: () => {
+        byokRef.current = prevByok;
+        setByok(prevByok);
+        if (prevSaved && saveSessionByok(prevByok)) setProfileSaved(true);
+        showToast('Restored previous BYOK profile.', 'success');
+      },
+    });
   };
 
   const handleSelectFixture = useCallback((fixtureId: string) => {
@@ -760,7 +798,27 @@ export function WorkbenchPage() {
       </div>
 
       {isOffline && (
-        <AlertBanner tone="offline">
+        <AlertBanner
+          tone="offline"
+          actions={
+            <button
+              type="button"
+              className="ghost-btn"
+              onClick={() => {
+                const stillOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+                setIsOffline(stillOffline);
+                showToast(
+                  stillOffline
+                    ? 'Still offline — Local Deterministic Sandbox remains ready.'
+                    : 'Back online — live peer discovery and BYOK routing ready.',
+                  stillOffline ? 'warn' : 'success'
+                );
+              }}
+            >
+              Check connection
+            </button>
+          }
+        >
           Offline mode detected — Local Deterministic Sandbox diagnosis, sly_data redaction, and Playwright .spec.ts
           synthesis still work 100% offline.
         </AlertBanner>
@@ -792,8 +850,20 @@ export function WorkbenchPage() {
             errorMsg={errorMsg}
             onClearError={() => setErrorMsg(null)}
             onResetSampleTrace={() => {
+              const prevJson = traceJsonRef.current;
+              const prevFixture = selectedFixtureId;
               const first = SAMPLE_TRACE_FIXTURES[0];
-              if (first) handleSelectFixture(first.id);
+              if (first) {
+                handleSelectFixture(first.id);
+                showToast('Reset trace to default sample fixture.', 'info', {
+                  undoLabel: 'Undo',
+                  onUndo: () => {
+                    setSelectedFixtureId(prevFixture);
+                    setTraceJson(prevJson);
+                    showToast('Restored previous trace JSON.', 'success');
+                  },
+                });
+              }
             }}
             onRun={() => void handleRun()}
             isBusy={isBusy}
@@ -879,9 +949,31 @@ export function WorkbenchPage() {
           role="status"
           aria-live="polite"
           title="Click to dismiss"
-          onClick={() => setToast(null)}
+          onMouseEnter={pauseToastDismiss}
+          onFocus={pauseToastDismiss}
+          onMouseLeave={() => scheduleToastDismiss(Math.min(2000, toastDurationRef.current))}
+          onBlur={() => scheduleToastDismiss(Math.min(2000, toastDurationRef.current))}
+          onClick={() => {
+            pauseToastDismiss();
+            setToast(null);
+          }}
         >
-          {toast.msg}
+          <span className="toast-msg">{toast.msg}</span>
+          {toast.onUndo && (
+            <button
+              type="button"
+              className="toast-undo-btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                const undoFn = toast.onUndo;
+                pauseToastDismiss();
+                setToast(null);
+                undoFn?.();
+              }}
+            >
+              {toast.undoLabel ?? 'Undo'}
+            </button>
+          )}
         </div>
       )}
     </div>
